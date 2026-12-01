@@ -11,7 +11,8 @@ namespace Libreria.Servicio.Usuarios.Tests;
 
 public sealed class CreateUserUseCaseTests
 {
-    private static readonly Guid AdminPublicId = Guid.Parse("a0000000-0000-0000-0000-000000000001");
+    /// <summary>Id puro del administrador semilla (claim usuario_id).</summary>
+    private const int AdminId = 1;
 
     [Fact]
     public async Task ExecuteAsync_Admin_CreaUsuarioCompletoConKeycloakYCorreo()
@@ -28,16 +29,73 @@ public sealed class CreateUserUseCaseTests
         Assert.NotNull(result);
         Assert.True(result.EsExito);
         Assert.Equal("jperezg", result.Valor.Username);
-        Assert.NotEqual(Guid.Empty, result.Valor.PublicId);
+        Assert.Equal(repository.NextUserId, result.Valor.Id);
         Assert.NotNull(repository.CreatedUser);
         Assert.Equal(UserStatuses.Pending, repository.CreatedUser.Status);
         Assert.Equal("jose@example.com", repository.CreatedUser.Email);
         Assert.Equal("García", repository.CreatedUser.MaternalLastName);
         Assert.Equal("José Pérez García", repository.CreatedUser.FullName);
-        Assert.Equal(AdminPublicId, repository.CreatedUser.CreatedByUserId);
+        Assert.Equal(AdminId, repository.CreatedUser.CreatedByUserId);
         Assert.NotNull(repository.CreatedUser.KeycloakId);
         Assert.Equal("jose@example.com", emailSender.Recipient);
         Assert.Contains(identityProvider.Usuarios.Keys, id => id == repository.CreatedUser.KeycloakId);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_Admin_FijaElUsuarioIdEnKeycloakConElIdDeLaBd()
+    {
+        var repository = new FakeUserRepository { IsActiveAdministrator = true, NextUserId = 27 };
+        repository.ActiveRoles["Vendedor"] = 2;
+        var identityProvider = new ProveedorIdentidadEnMemoria();
+        var useCase = CreateUseCase(repository, identityProvider);
+
+        var result = await useCase.ExecuteAsync(
+            new CreateUserRequest("Ana", "Rojas", "ana@example.com", "Vendedor"));
+
+        Assert.True(result!.EsExito);
+        Assert.Equal(27, result.Valor.Id);
+        var enKeycloak = identityProvider.Usuarios[repository.CreatedUser!.KeycloakId!.Value];
+        Assert.Equal(27, enKeycloak.UsuarioId);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_KeycloakRechazaElUsuarioId_CompensaYNoEnviaCorreo()
+    {
+        var repository = new FakeUserRepository { IsActiveAdministrator = true };
+        repository.ActiveRoles["Vendedor"] = 2;
+        var memoria = new ProveedorIdentidadEnMemoria();
+        var identityProvider = new ProveedorQueRechazaUsuarioId(memoria);
+        var emailSender = new FakeEmailSender();
+        var facade = new UsuarioFacade(new UsernameGenerator(repository), emailSender, new FakeApplicationConfiguration(), identityProvider);
+        var useCase = new CreateUserUseCase(
+            repository, new FakeCurrentUser { UserId = AdminId, Username = "admin" }, facade, new FakeTransactionRunner());
+
+        var result = await useCase.ExecuteAsync(
+            new CreateUserRequest("Ana", "Rojas", "ana@example.com", "Vendedor"));
+
+        Assert.False(result!.EsExito);
+        Assert.Equal(
+            "No fue posible completar el alta en el proveedor de identidad. Por favor, repita el proceso.",
+            Assert.Single(result.Errors()));
+        Assert.Null(emailSender.Recipient);
+        // Compensación: solo quedan admin y vendedor en Keycloak.
+        Assert.Equal(2, memoria.Usuarios.Count);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_TabuladoresYNbsp_SeNormalizanAntesDeValidar()
+    {
+        var repository = new FakeUserRepository { IsActiveAdministrator = true };
+        repository.ActiveRoles["Vendedor"] = 2;
+        var useCase = CreateUseCase(repository);
+
+        var result = await useCase.ExecuteAsync(
+            new CreateUserRequest("\tjuan\t\tjosé ", "pérez\u00A0", " juanjose@example.com\t", " Vendedor "));
+
+        Assert.True(result!.EsExito);
+        Assert.Equal("Juan José", repository.CreatedUser!.FirstName);
+        Assert.Equal("Pérez", repository.CreatedUser.LastName);
+        Assert.Equal("juanjose@example.com", repository.CreatedUser.Email);
     }
 
     [Fact]
@@ -190,8 +248,22 @@ public sealed class CreateUserUseCaseTests
 
         return new CreateUserUseCase(
             repository,
-            new FakeCurrentUser { UserId = AdminPublicId, Username = "admin" },
+            new FakeCurrentUser { UserId = AdminId, Username = "admin" },
             facade,
             new FakeTransactionRunner());
     }
+}
+
+/// <summary>Proveedor de identidad que funciona como el de memoria, pero rechaza el atributo usuario_id.</summary>
+internal sealed class ProveedorQueRechazaUsuarioId(ProveedorIdentidadEnMemoria interno) : Libreria.Servicio.Usuarios.Application.Ports.Secondary.IProveedorIdentidad
+{
+    public Task<Result<Guid>> CrearUsuarioAsync(Libreria.Servicio.Usuarios.Application.Ports.Secondary.UsuarioIdentidad usuario, CancellationToken cancellationToken = default) => interno.CrearUsuarioAsync(usuario, cancellationToken);
+    public Task<Result> AsignarRolAsync(Guid idUsuario, string rol, CancellationToken cancellationToken = default) => interno.AsignarRolAsync(idUsuario, rol, cancellationToken);
+    public Task<Result> FijarUsuarioIdAsync(Guid idUsuario, int usuarioId, CancellationToken cancellationToken = default) => Task.FromResult(Result.NoEncontrado("Usuario no encontrado en Keycloak."));
+    public Task<Result> FijarContrasenaAsync(Guid idUsuario, string contrasena, bool temporal, CancellationToken cancellationToken = default) => interno.FijarContrasenaAsync(idUsuario, contrasena, temporal, cancellationToken);
+    public Task<Result> VerificarContrasenaAsync(string nombreUsuario, string contrasena, CancellationToken cancellationToken = default) => interno.VerificarContrasenaAsync(nombreUsuario, contrasena, cancellationToken);
+    public Task<Result> HabilitarAsync(Guid idUsuario, CancellationToken cancellationToken = default) => interno.HabilitarAsync(idUsuario, cancellationToken);
+    public Task<Result> DeshabilitarAsync(Guid idUsuario, CancellationToken cancellationToken = default) => interno.DeshabilitarAsync(idUsuario, cancellationToken);
+    public Task<Result<bool>> TieneCambioDeContrasenaPendienteAsync(Guid idUsuario, CancellationToken cancellationToken = default) => interno.TieneCambioDeContrasenaPendienteAsync(idUsuario, cancellationToken);
+    public Task<Result> EliminarUsuarioAsync(Guid idUsuario, CancellationToken cancellationToken = default) => interno.EliminarUsuarioAsync(idUsuario, cancellationToken);
 }

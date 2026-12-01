@@ -79,6 +79,18 @@ public sealed class UsuarioFacade
         return Domain.Result<Guid>.Success(keycloakId);
     }
 
+    /// <summary>
+    /// US-172: guarda en Keycloak el Id puro del usuario (atributo <c>usuario_id</c>), que viaja en el
+    /// token y usa la bitácora de todos los microservicios.
+    /// </summary>
+    public Task<Domain.Result> AssignUserIdInKeycloakAsync(
+        Guid keycloakId,
+        int userId,
+        CancellationToken cancellationToken = default) =>
+        _proveedorIdentidad is null
+            ? Task.FromResult(Domain.Result.Error("El proveedor de identidad no está configurado."))
+            : _proveedorIdentidad.FijarUsuarioIdAsync(keycloakId, userId, cancellationToken);
+
     public async Task CompensateKeycloakAsync(Guid keycloakId, CancellationToken cancellationToken = default)
     {
         if (_proveedorIdentidad is not null)

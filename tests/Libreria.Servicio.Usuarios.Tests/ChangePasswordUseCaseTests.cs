@@ -10,6 +10,9 @@ namespace Libreria.Servicio.Usuarios.Tests;
 public sealed class ChangePasswordUseCaseTests
 {
     private static readonly Guid Vendedor = ProveedorIdentidadEnMemoria.IdVendedorSemilla;
+
+    /// <summary>Id puro del vendedor semilla en el MS Usuarios (claim usuario_id).</summary>
+    private const int VendedorId = 2;
     private const string Actual = "Actual#2026";
 
     [Fact]
@@ -51,7 +54,7 @@ public sealed class ChangePasswordUseCaseTests
     [Fact]
     public async Task NuevaIgualAlUsuario_SeRechaza()
     {
-        var (useCase, _) = await CrearAsync(new FakeCurrentUser { UserId = Vendedor, Username = "Vendedor#2026" });
+        var (useCase, _) = await CrearAsync(new FakeCurrentUser { UserId = VendedorId, KeycloakId = Vendedor, Username = "Vendedor#2026" });
 
         var resultado = await useCase.ExecuteAsync(new ChangePasswordRequest(Actual, "Vendedor#2026", "Vendedor#2026"));
 
@@ -77,7 +80,7 @@ public sealed class ChangePasswordUseCaseTests
 
         await useCase.ExecuteAsync(new ChangePasswordRequest(Actual, "Nueva#2026x", "Nueva#2026x"));
 
-        Assert.Equal(Vendedor, Assert.Single(repositorio.PasswordChangesRegistered));
+        Assert.Equal(VendedorId, Assert.Single(repositorio.PasswordChangesRegistered));
     }
 
     [Fact]
@@ -100,7 +103,7 @@ public sealed class ChangePasswordUseCaseTests
 
         var useCase = new ChangePasswordUseCase(
             identidad,
-            usuario ?? new FakeCurrentUser { UserId = Vendedor, Username = "vendedor" },
+            usuario ?? new FakeCurrentUser { UserId = VendedorId, KeycloakId = Vendedor, Username = "vendedor" },
             new PasswordPolicyValidator(),
             repositorio ?? new FakeUserRepository());
 

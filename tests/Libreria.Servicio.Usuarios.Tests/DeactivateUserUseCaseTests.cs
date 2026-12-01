@@ -11,7 +11,7 @@ public sealed class DeactivateUserUseCaseTests
     [Fact]
     public async Task ActiveAdministrator_DeactivatesUser()
     {
-        var targetPublicId = Guid.NewGuid();
+        var targetKeycloakId = Guid.NewGuid();
 
         var repository = new FakeUserRepository();
         repository.UsersForDeactivation.Add(
@@ -24,13 +24,13 @@ public sealed class DeactivateUserUseCaseTests
         repository.UsersForDeactivation.Add(
             User(
                 2,
-                targetPublicId,
+                targetKeycloakId,
                 UserStatuses.Active,
                 "Vendedor"));
 
         var currentUser = new FakeCurrentUser
         {
-            UserId = repository.UsersForDeactivation[0].PublicId,
+            UserId = repository.UsersForDeactivation[0].UserId,
             Username = "admin"
         };
 
@@ -43,21 +43,21 @@ public sealed class DeactivateUserUseCaseTests
             new ProveedorIdentidadEnMemoria());
 
         var result =
-            await useCase.ExecuteAsync(targetPublicId);
+            await useCase.ExecuteAsync(2);
 
         Assert.Equal(
             DeactivateUserResult.Success,
             result);
 
         Assert.Equal(2, repository.DeactivatedUserId);
-        Assert.Equal(repository.UsersForDeactivation[0].PublicId, repository.DeactivatedByUserId);
+        Assert.Equal(1, repository.DeactivatedByUserId);
         Assert.True(transactionRunner.SerializableExecuted);
     }
 
     [Fact]
     public async Task NonAdministrator_CannotDeactivateUser()
     {
-        var targetPublicId = Guid.NewGuid();
+        var targetKeycloakId = Guid.NewGuid();
 
         var repository = new FakeUserRepository();
 
@@ -71,7 +71,7 @@ public sealed class DeactivateUserUseCaseTests
         repository.UsersForDeactivation.Add(
             User(
                 3,
-                targetPublicId,
+                targetKeycloakId,
                 UserStatuses.Active,
                 "Vendedor"));
 
@@ -80,7 +80,7 @@ public sealed class DeactivateUserUseCaseTests
             currentUserId: 2);
 
         var result =
-            await useCase.ExecuteAsync(targetPublicId);
+            await useCase.ExecuteAsync(3);
 
         Assert.Equal(
             DeactivateUserResult.ActorNotAuthorized,
@@ -106,7 +106,7 @@ public sealed class DeactivateUserUseCaseTests
             currentUserId: 1);
 
         var result =
-            await useCase.ExecuteAsync(Guid.NewGuid());
+            await useCase.ExecuteAsync(99);
 
         Assert.Equal(
             DeactivateUserResult.NotFound,
@@ -118,7 +118,7 @@ public sealed class DeactivateUserUseCaseTests
     [Fact]
     public async Task AlreadyInactiveUser_CannotBeDeactivated()
     {
-        var targetPublicId = Guid.NewGuid();
+        var targetKeycloakId = Guid.NewGuid();
 
         var repository = new FakeUserRepository();
 
@@ -132,7 +132,7 @@ public sealed class DeactivateUserUseCaseTests
         repository.UsersForDeactivation.Add(
             User(
                 2,
-                targetPublicId,
+                targetKeycloakId,
                 UserStatuses.Inactive,
                 "Vendedor"));
 
@@ -141,7 +141,7 @@ public sealed class DeactivateUserUseCaseTests
             currentUserId: 1);
 
         var result =
-            await useCase.ExecuteAsync(targetPublicId);
+            await useCase.ExecuteAsync(2);
 
         Assert.Equal(
             DeactivateUserResult.AlreadyInactive,
@@ -153,14 +153,14 @@ public sealed class DeactivateUserUseCaseTests
     [Fact]
     public async Task Administrator_CannotDeactivateSelf()
     {
-        var actorPublicId = Guid.NewGuid();
+        var actorKeycloakId = Guid.NewGuid();
 
         var repository = new FakeUserRepository();
 
         repository.UsersForDeactivation.Add(
             User(
                 1,
-                actorPublicId,
+                actorKeycloakId,
                 UserStatuses.Active,
                 SystemRoles.Administrator));
 
@@ -176,7 +176,7 @@ public sealed class DeactivateUserUseCaseTests
             currentUserId: 1);
 
         var result =
-            await useCase.ExecuteAsync(actorPublicId);
+            await useCase.ExecuteAsync(1);
 
         Assert.Equal(
             DeactivateUserResult.SelfDeactivation,
@@ -188,14 +188,14 @@ public sealed class DeactivateUserUseCaseTests
     [Fact]
     public async Task LastActiveAdministrator_CannotBeDeactivated()
     {
-        var actorPublicId = Guid.NewGuid();
+        var actorKeycloakId = Guid.NewGuid();
 
         var repository = new FakeUserRepository();
 
         repository.UsersForDeactivation.Add(
             User(
                 1,
-                actorPublicId,
+                actorKeycloakId,
                 UserStatuses.Active,
                 SystemRoles.Administrator));
 
@@ -211,7 +211,7 @@ public sealed class DeactivateUserUseCaseTests
             currentUserId: 1);
 
         var result =
-            await useCase.ExecuteAsync(actorPublicId);
+            await useCase.ExecuteAsync(1);
 
         Assert.Equal(
             DeactivateUserResult.LastActiveAdministrator,
@@ -229,7 +229,7 @@ public sealed class DeactivateUserUseCaseTests
         repository.UsersForDeactivation.Add(User(1, Guid.NewGuid(), UserStatuses.Active, SystemRoles.Administrator));
         repository.UsersForDeactivation.Add(User(2, vendedor, UserStatuses.Active, "Vendedor"));
 
-        var result = await CreateUseCase(repository, currentUserId: 1, identidad).ExecuteAsync(vendedor);
+        var result = await CreateUseCase(repository, currentUserId: 1, identidad).ExecuteAsync(2);
 
         Assert.Equal(DeactivateUserResult.Success, result);
         Assert.False(identidad.Usuarios[vendedor].Habilitado);
@@ -247,7 +247,7 @@ public sealed class DeactivateUserUseCaseTests
         repository.UsersForDeactivation.Add(User(1, Guid.NewGuid(), UserStatuses.Active, SystemRoles.Administrator));
         repository.UsersForDeactivation.Add(User(2, target, UserStatuses.Active, "Vendedor"));
 
-        var result = await CreateUseCase(repository, currentUserId: 1, identidad).ExecuteAsync(target);
+        var result = await CreateUseCase(repository, currentUserId: 1, identidad).ExecuteAsync(2);
 
         Assert.Equal(DeactivateUserResult.IdentityProviderUnavailable, result);
     }
@@ -261,29 +261,28 @@ public sealed class DeactivateUserUseCaseTests
         repository.UsersForDeactivation.Add(User(1, Guid.NewGuid(), UserStatuses.Active, SystemRoles.Administrator));
         repository.UsersForDeactivation.Add(User(2, target, UserStatuses.Active, "Vendedor", sinKeycloak: true));
 
-        var result = await CreateUseCase(repository, currentUserId: 1, identidad).ExecuteAsync(target);
+        var result = await CreateUseCase(repository, currentUserId: 1, identidad).ExecuteAsync(2);
 
         Assert.Equal(DeactivateUserResult.Success, result);
         Assert.Equal(2, repository.DeactivatedUserId);
     }
 
     [Fact]
-    public async Task ElActorSeIdentificaPorSuSub_NoPorSuPublicId()
+    public async Task ElActorSeIdentificaPorSuIdPuro_NoPorSuSub()
     {
-        var sub = Guid.NewGuid();
-        var target = Guid.NewGuid();
         var repository = new FakeUserRepository();
-        repository.UsersForDeactivation.Add(User(1, Guid.NewGuid(), UserStatuses.Active, SystemRoles.Administrator, keycloakId: sub));
-        repository.UsersForDeactivation.Add(User(2, target, UserStatuses.Active, "Vendedor"));
+        repository.UsersForDeactivation.Add(User(1, Guid.NewGuid(), UserStatuses.Active, SystemRoles.Administrator));
+        repository.UsersForDeactivation.Add(User(2, Guid.NewGuid(), UserStatuses.Active, "Vendedor"));
 
+        // El sub del token no coincide con ningún KeycloakId: solo cuenta el usuario_id.
         var useCase = new DeactivateUserUseCase(
             repository,
-            new FakeCurrentUser { UserId = sub, Username = "admin" },
+            new FakeCurrentUser { UserId = 1, KeycloakId = Guid.NewGuid(), Username = "admin" },
             new FakeTransactionRunner(),
             new ProveedorIdentidadEnMemoria());
 
-        Assert.Equal(DeactivateUserResult.Success, await useCase.ExecuteAsync(target));
-        Assert.Equal(sub, repository.DeactivatedByUserId);
+        Assert.Equal(DeactivateUserResult.Success, await useCase.ExecuteAsync(2));
+        Assert.Equal(1, repository.DeactivatedByUserId);
     }
 
     private static DeactivateUserUseCase CreateUseCase(
@@ -295,7 +294,7 @@ public sealed class DeactivateUserUseCaseTests
             repository,
             new FakeCurrentUser
             {
-                UserId = repository.UsersForDeactivation.Single(user => user.UserId == currentUserId).PublicId,
+                UserId = currentUserId,
                 Username = "usuario-prueba"
             },
             new FakeTransactionRunner(),
@@ -304,18 +303,15 @@ public sealed class DeactivateUserUseCaseTests
 
     private static UserDeactivationData User(
         int userId,
-        Guid publicId,
+        Guid keycloakId,
         string status,
         string role,
         bool roleActive = true,
-        Guid? keycloakId = null,
         bool sinKeycloak = false)
     {
-        // Como en los usuarios semilla, por defecto KeycloakId = PublicId.
         return new UserDeactivationData(
             userId,
-            publicId,
-            sinKeycloak ? null : keycloakId ?? publicId,
+            sinKeycloak ? null : keycloakId,
             status,
             role,
             roleActive);

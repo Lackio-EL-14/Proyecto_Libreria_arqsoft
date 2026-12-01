@@ -8,7 +8,8 @@ namespace Libreria.Servicio.Usuarios.Tests;
 
 public sealed class ListUsersUseCaseTests
 {
-    private static readonly Guid AdminPublicId = Guid.Parse("a0000000-0000-0000-0000-000000000001");
+    /// <summary>Id puro del administrador semilla (claim usuario_id).</summary>
+    private const int AdminId = 1;
 
     [Fact]
     public async Task ExecuteAsync_AdministradorActivo_DevuelveListadoSeguro()
@@ -16,14 +17,14 @@ public sealed class ListUsersUseCaseTests
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
         repository.UserList.Add(
             new UserListItemDto(
-                Guid.NewGuid(),
+                5,
                 "Administrador del sistema",
                 "admin",
                 "admin@libreria.test",
                 "Administrador",
                 "Activo"));
 
-        var currentUser = new FakeCurrentUser { UserId = AdminPublicId, Username = "admin" };
+        var currentUser = new FakeCurrentUser { UserId = AdminId, Username = "admin" };
         var useCase = new ListUsersUseCase(repository, currentUser);
 
         var result = await useCase.ExecuteAsync();
@@ -40,7 +41,7 @@ public sealed class ListUsersUseCaseTests
     public async Task ExecuteAsync_UsuarioNoAdministrador_DevuelveNull()
     {
         var repository = new FakeUserRepository { IsActiveAdministrator = false };
-        var currentUser = new FakeCurrentUser { UserId = Guid.NewGuid(), Username = "vendedor" };
+        var currentUser = new FakeCurrentUser { UserId = 2, Username = "vendedor" };
         var useCase = new ListUsersUseCase(repository, currentUser);
 
         var result = await useCase.ExecuteAsync();
@@ -52,7 +53,7 @@ public sealed class ListUsersUseCaseTests
     public async Task ExecuteAsync_EstadoValido_NormalizaYEnviaFiltro()
     {
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        var currentUser = new FakeCurrentUser { UserId = AdminPublicId };
+        var currentUser = new FakeCurrentUser { UserId = AdminId };
         var useCase = new ListUsersUseCase(repository, currentUser);
 
         await useCase.ExecuteAsync("  Activo  ");
@@ -64,7 +65,7 @@ public sealed class ListUsersUseCaseTests
     public async Task ExecuteAsync_EstadoInvalido_DevuelveResultDeValidacion()
     {
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        var currentUser = new FakeCurrentUser { UserId = AdminPublicId };
+        var currentUser = new FakeCurrentUser { UserId = AdminId };
         var useCase = new ListUsersUseCase(repository, currentUser);
 
         var result = await useCase.ExecuteAsync("Suspendido");
@@ -83,18 +84,18 @@ public sealed class ListUsersUseCaseTests
         await identityProvider.FijarContrasenaAsync(keycloakId, "Definitiva123!", temporal: false);
 
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        var publicId = Guid.NewGuid();
-        repository.PublicIdByKeycloakId[keycloakId] = publicId;
+        const int usuarioId = 7;
+        repository.KeycloakIdByUserId[usuarioId] = keycloakId;
         repository.UserList.Add(
             new UserListItemDto(
-                publicId,
+                usuarioId,
                 "Juan Pérez",
                 "jperez",
                 "jperez@libreria.local",
                 "Vendedor",
                 "Pendiente"));
 
-        var currentUser = new FakeCurrentUser { UserId = AdminPublicId, Username = "admin" };
+        var currentUser = new FakeCurrentUser { UserId = AdminId, Username = "admin" };
         var useCase = new ListUsersUseCase(repository, currentUser, identityProvider);
 
         var result = await useCase.ExecuteAsync();
@@ -114,18 +115,18 @@ public sealed class ListUsersUseCaseTests
         await identityProvider.FijarContrasenaAsync(keycloakId, "Temporal#2026x", temporal: true);
 
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        var publicId = Guid.NewGuid();
-        repository.PublicIdByKeycloakId[keycloakId] = publicId;
+        const int usuarioId = 7;
+        repository.KeycloakIdByUserId[usuarioId] = keycloakId;
         repository.UserList.Add(
             new UserListItemDto(
-                publicId,
+                usuarioId,
                 "María Rojas",
                 "mrojas",
                 "mrojas@libreria.local",
                 "Vendedor",
                 "Pendiente"));
 
-        var currentUser = new FakeCurrentUser { UserId = AdminPublicId, Username = "admin" };
+        var currentUser = new FakeCurrentUser { UserId = AdminId, Username = "admin" };
         var useCase = new ListUsersUseCase(repository, currentUser, identityProvider);
 
         var result = await useCase.ExecuteAsync();
@@ -145,18 +146,18 @@ public sealed class ListUsersUseCaseTests
         await identityProvider.FijarContrasenaAsync(keycloakId, "Definitiva123!", temporal: false);
 
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        var publicId = Guid.NewGuid();
-        repository.PublicIdByKeycloakId[keycloakId] = publicId;
+        const int usuarioId = 7;
+        repository.KeycloakIdByUserId[usuarioId] = keycloakId;
         repository.UserList.Add(
             new UserListItemDto(
-                publicId,
+                usuarioId,
                 "Carlos Suárez",
                 "csuarez",
                 "csuarez@libreria.local",
                 "Vendedor",
                 "Pendiente"));
 
-        var currentUser = new FakeCurrentUser { UserId = AdminPublicId, Username = "admin" };
+        var currentUser = new FakeCurrentUser { UserId = AdminId, Username = "admin" };
         var useCase = new ListUsersUseCase(repository, currentUser, identityProvider);
 
         var result = await useCase.ExecuteAsync("Activo");
@@ -175,39 +176,39 @@ public sealed class ListUsersUseCaseTests
         await identityProvider.FijarContrasenaAsync(keycloakId, "Definitiva123!", temporal: false);
 
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        var publicId = Guid.NewGuid();
-        repository.PublicIdByKeycloakId[keycloakId] = publicId;
-        repository.UserList.Add(new UserListItemDto(publicId, "Luis Mamani", "lmamani", "lmamani@libreria.local", "Vendedor", "Pendiente"));
+        const int usuarioId = 7;
+        repository.KeycloakIdByUserId[usuarioId] = keycloakId;
+        repository.UserList.Add(new UserListItemDto(usuarioId, "Luis Mamani", "lmamani", "lmamani@libreria.local", "Vendedor", "Pendiente"));
 
-        var useCase = new ListUsersUseCase(repository, new FakeCurrentUser { UserId = AdminPublicId, Username = "admin" }, identityProvider);
+        var useCase = new ListUsersUseCase(repository, new FakeCurrentUser { UserId = AdminId, Username = "admin" }, identityProvider);
         await useCase.ExecuteAsync();
 
-        Assert.Contains(keycloakId, repository.ActivatedKeycloakIds);
+        Assert.Contains(usuarioId, repository.ActivatedUserIds);
     }
 
     [Fact]
     public async Task ExecuteAsync_AdministradorConTokenYEstadoPendiente_SeActivaAntesDeValidar()
     {
-        var adminNuevo = Guid.NewGuid();
+        const int adminNuevo = 8;
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        var publicId = Guid.NewGuid();
-        repository.PublicIdByKeycloakId[adminNuevo] = publicId;
-        repository.UserList.Add(new UserListItemDto(publicId, "Ana Flores", "aflores", "aflores@libreria.local", "Administrador", "Pendiente"));
+        repository.KeycloakIdByUserId[adminNuevo] = Guid.NewGuid();
+        repository.UserList.Add(new UserListItemDto(adminNuevo, "Ana Flores", "aflores", "aflores@libreria.local", "Administrador", "Pendiente"));
 
         var useCase = new ListUsersUseCase(repository, new FakeCurrentUser { UserId = adminNuevo, Username = "aflores" });
         var result = await useCase.ExecuteAsync();
 
         Assert.Equal("Activo", Assert.Single(result!.Valor).Status);
-        Assert.Contains(adminNuevo, repository.ActivatedKeycloakIds);
+        Assert.Contains(adminNuevo, repository.ActivatedUserIds);
+        Assert.Equal(adminNuevo, repository.LastAdministratorCheckUserId);
     }
 
     [Fact]
     public async Task ExecuteAsync_OrdenaPorLaColumnaPedida()
     {
         var repository = new FakeUserRepository { IsActiveAdministrator = true };
-        repository.UserList.Add(new UserListItemDto(Guid.NewGuid(), "Ana Flores", "aflores", "a@libreria.local", "Vendedor", "Activo"));
-        repository.UserList.Add(new UserListItemDto(Guid.NewGuid(), "Zoe Rojas", "zrojas", "z@libreria.local", "Administrador", "Activo"));
-        var useCase = new ListUsersUseCase(repository, new FakeCurrentUser { UserId = AdminPublicId });
+        repository.UserList.Add(new UserListItemDto(5, "Ana Flores", "aflores", "a@libreria.local", "Vendedor", "Activo"));
+        repository.UserList.Add(new UserListItemDto(6, "Zoe Rojas", "zrojas", "z@libreria.local", "Administrador", "Activo"));
+        var useCase = new ListUsersUseCase(repository, new FakeCurrentUser { UserId = AdminId });
 
         var porNombreDesc = await useCase.ExecuteAsync(orden: "nombre", descendente: true);
         var porRol = await useCase.ExecuteAsync(orden: "rol");
@@ -219,7 +220,7 @@ public sealed class ListUsersUseCaseTests
     [Fact]
     public async Task ExecuteAsync_ColumnaDeOrdenInvalida_DevuelveResultDeValidacion()
     {
-        var useCase = new ListUsersUseCase(new FakeUserRepository { IsActiveAdministrator = true }, new FakeCurrentUser { UserId = AdminPublicId });
+        var useCase = new ListUsersUseCase(new FakeUserRepository { IsActiveAdministrator = true }, new FakeCurrentUser { UserId = AdminId });
 
         var result = await useCase.ExecuteAsync(orden: "contrasena");
 

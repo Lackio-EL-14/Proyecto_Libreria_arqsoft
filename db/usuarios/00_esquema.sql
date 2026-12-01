@@ -3,6 +3,8 @@
 -- Esquema inicial de la sección 5 del planning. Idempotente.
 -- US-124/125: las credenciales viven solo en Keycloak. KeycloakId
 -- guarda el sub del token; no hay columnas de contraseña.
+-- US-172: el usuario se identifica solo por su Id puro (UsuarioId),
+-- que viaja en el claim usuario_id; la bitácora guarda ese INT.
 -- =========================================================
 
 -- UX_Usuario_KeycloakId es un índice filtrado: crearlo y escribir en
@@ -41,16 +43,16 @@ GO
 
 -- ---------------------------------------------------------
 -- Usuario
--- KeycloakId: id del usuario en Keycloak (el sub del token), sin FK.
--- La auditoría guarda el PublicId (sub del JWT) sin FK, igual
--- que en las otras tres BD.
+-- UsuarioId: Id puro del usuario (claim usuario_id del token).
+-- KeycloakId: id del usuario en Keycloak (el sub), solo como vínculo
+-- con el proveedor de identidad; no se expone ni se audita con él.
+-- Bitácora (US-172): UsuarioCreacionId y UsuarioModificacionId son el
+-- UsuarioId de quien hizo la operación (autorreferencia, sin FK).
 -- ---------------------------------------------------------
 IF OBJECT_ID('dbo.Usuario', 'U') IS NULL
 BEGIN
     CREATE TABLE dbo.Usuario (
         UsuarioId                    INT IDENTITY(1,1) PRIMARY KEY,
-        PublicId                     UNIQUEIDENTIFIER NOT NULL
-            CONSTRAINT DF_Usuario_PublicId DEFAULT NEWID(),
         KeycloakId                   UNIQUEIDENTIFIER NULL,
         NombreUsuario                NVARCHAR(50) NOT NULL,
         Nombre                       NVARCHAR(100) NOT NULL,
@@ -65,10 +67,9 @@ BEGIN
         FechaCreacion                DATETIME2 NOT NULL
             CONSTRAINT DF_Usuario_FechaCreacion DEFAULT (SYSDATETIME()),
         FechaModificacion            DATETIME2 NULL,
-        UsuarioCreacionId            UNIQUEIDENTIFIER NULL,
-        UsuarioModificacionId        UNIQUEIDENTIFIER NULL,
+        UsuarioCreacionId            INT NULL,
+        UsuarioModificacionId        INT NULL,
 
-        CONSTRAINT UQ_Usuario_PublicId UNIQUE (PublicId),
         CONSTRAINT UQ_Usuario_NombreUsuario UNIQUE (NombreUsuario),
         CONSTRAINT UQ_Usuario_Correo UNIQUE (Correo),
         CONSTRAINT FK_Usuario_Rol FOREIGN KEY (RolId)
@@ -117,5 +118,18 @@ GO
 IF COL_LENGTH('dbo.Usuario', 'ContrasenaTemporalExpiracion') IS NOT NULL
 BEGIN
     ALTER TABLE dbo.Usuario DROP COLUMN ContrasenaTemporalExpiracion;
+END
+GO
+
+-- ---------------------------------------------------------
+-- US-172: una base creada antes de esta historia guarda la auditoría
+-- como GUID (sub de Keycloak) y no se puede convertir a INT. En lugar
+-- de dejarla a medias, el script se detiene y pide recrearla.
+-- ---------------------------------------------------------
+IF EXISTS (SELECT 1 FROM sys.columns
+           WHERE object_id = OBJECT_ID('dbo.Usuario') AND name = 'UsuarioCreacionId'
+             AND TYPE_NAME(user_type_id) = 'uniqueidentifier')
+BEGIN
+    THROW 50172, 'LibreriaUsuarios es anterior a US-172 (auditoría con GUID). Recree los contenedores: docker compose down -v && docker compose up -d', 1;
 END
 GO

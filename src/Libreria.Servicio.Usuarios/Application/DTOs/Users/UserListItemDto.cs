@@ -1,7 +1,7 @@
 namespace Libreria.Servicio.Usuarios.Application.DTOs.Users;
 
 public sealed record UserListItemDto(
-    Guid PublicId,
+    int Id,
     string FullName,
     string Username,
     string Email,

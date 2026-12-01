@@ -29,23 +29,21 @@ public sealed class DeactivateUserUseCase : IDeactivateUserUseCase
         : Exception("El proveedor de identidad no respondió.", inner);
 
     public async Task<DeactivateUserResult> ExecuteAsync(
-        Guid publicId)
+        int userId)
     {
-        var actorId = _currentUser.UserId;
-
-        if (actorId is null || actorId == Guid.Empty)
+        if (_currentUser.UserId is not int actorId || actorId <= 0)
         {
             return DeactivateUserResult.ActorNotAuthorized;
         }
 
-        if (publicId == Guid.Empty)
+        if (userId <= 0)
         {
             return DeactivateUserResult.NotFound;
         }
 
         try
         {
-            return await DarDeBajaAsync(publicId, actorId.Value);
+            return await DarDeBajaAsync(userId, actorId);
         }
         catch (ProveedorIdentidadNoDisponibleException)
         {
@@ -53,17 +51,17 @@ public sealed class DeactivateUserUseCase : IDeactivateUserUseCase
         }
     }
 
-    private Task<DeactivateUserResult> DarDeBajaAsync(Guid publicId, Guid actorId) =>
+    private Task<DeactivateUserResult> DarDeBajaAsync(int userId, int actorId) =>
         _transactionRunner.ExecuteSerializableAsync(
             async () =>
             {
                 var users =
                     await _userRepository.GetUsersForDeactivationAsync();
 
-                // El usuario actual llega como sub de Keycloak (US-125).
+                // El usuario actual llega con su Id puro (claim usuario_id, US-172).
                 var actor =
                     users.SingleOrDefault(
-                        user => user.KeycloakId == actorId);
+                        user => user.UserId == actorId);
 
                 if (actor is null ||
                     !IsActiveAdministrator(actor))
@@ -74,7 +72,7 @@ public sealed class DeactivateUserUseCase : IDeactivateUserUseCase
                 var user =
                     users.SingleOrDefault(
                         candidate =>
-                            candidate.PublicId == publicId);
+                            candidate.UserId == userId);
 
                 if (user is null)
                 {
@@ -92,7 +90,7 @@ public sealed class DeactivateUserUseCase : IDeactivateUserUseCase
                     return DeactivateUserResult.LastActiveAdministrator;
                 }
 
-                if (user.KeycloakId == actorId)
+                if (user.UserId == actorId)
                 {
                     return DeactivateUserResult.SelfDeactivation;
                 }

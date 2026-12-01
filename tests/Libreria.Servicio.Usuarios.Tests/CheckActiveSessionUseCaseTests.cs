@@ -41,27 +41,28 @@ public sealed class CheckActiveSessionUseCaseTests
         Assert.False(result);
     }
     [Fact]
-    public async Task ExecuteAsync_PublicIdActivo_DevuelveTrue()
+    public async Task ExecuteAsync_UsuarioIdActivo_ConsultaPorElIdPuro()
     {
-        var publicId = Guid.NewGuid();
         var repository = new FakeUserRepository { SessionActive = true };
         var useCase = new CheckActiveSessionUseCase(repository);
 
-        var result = await useCase.ExecuteAsync(publicId);
+        var result = await useCase.ExecuteAsync(2);
 
         Assert.True(result);
-        Assert.Equal(publicId, repository.LastSessionPublicId);
+        Assert.Equal(2, repository.LastSessionUserId);
     }
 
-    [Fact]
-    public async Task ExecuteAsync_PublicIdVacio_DevuelveFalseSinConsultarRepositorio()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task ExecuteAsync_IdInvalido_DevuelveFalseSinConsultarRepositorio(int id)
     {
         var repository = new FakeUserRepository { SessionActive = true };
         var useCase = new CheckActiveSessionUseCase(repository);
 
-        var result = await useCase.ExecuteAsync(Guid.Empty);
+        var result = await useCase.ExecuteAsync(id);
 
         Assert.False(result);
-        Assert.Null(repository.LastSessionPublicId);
+        Assert.Null(repository.LastSessionUserId);
     }
 }

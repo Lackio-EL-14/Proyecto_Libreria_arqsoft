@@ -1,3 +1,4 @@
+using System.Globalization;
 using Libreria.Client.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -58,10 +59,11 @@ public class IndexModel : PageModel
     public IReadOnlyList<string> Estados => EstadosUsuario.Todos;
     public IReadOnlyList<UserListItemDto> Usuarios { get; private set; } = [];
 
-    public string ProtegerId(Guid publicId) => _protector.Cifrar(publicId);
+    /// <summary>El Id puro del usuario viaja cifrado en la página (no se puede alterar a mano).</summary>
+    public string ProtegerId(int id) => _protector.Cifrar(id.ToString(CultureInfo.InvariantCulture));
 
     public async Task<IActionResult> OnPostDarDeBajaAsync(
-        string? publicId)
+        string? id)
     {
         if (User.Identity?.IsAuthenticated != true)
         {
@@ -75,13 +77,13 @@ public class IndexModel : PageModel
             return Forbid();
         }
 
-        var identificador =
-            string.IsNullOrWhiteSpace(publicId)
+        var descifrado =
+            string.IsNullOrWhiteSpace(id)
                 ? null
-                : _protector.Descifrar(publicId);
+                : _protector.Descifrar(id);
 
-        if (!identificador.HasValue ||
-            identificador == Guid.Empty)
+        if (!int.TryParse(descifrado, NumberStyles.None, CultureInfo.InvariantCulture, out var usuarioId) ||
+            usuarioId <= 0)
         {
             return BadRequest();
         }
@@ -89,7 +91,7 @@ public class IndexModel : PageModel
         try
         {
             await _usuariosClient.DarDeBajaUsuarioAsync(
-                identificador.Value,
+                usuarioId,
                 HttpContext.RequestAborted);
 
             TempData["MensajeExito"] =

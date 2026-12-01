@@ -79,7 +79,7 @@ public sealed class ListUsersUseCase : IListUsersUseCase
 
     private async Task<bool> IsAuthorizedAdministratorAsync()
     {
-        if (_currentUser.UserId is not Guid currentUserId)
+        if (_currentUser.UserId is not int currentUserId)
         {
             return false;
         }
@@ -108,7 +108,7 @@ public sealed class ListUsersUseCase : IListUsersUseCase
 
     /// <summary>
     /// Los «Pendiente» que ya cambiaron su contraseña temporal en Keycloak pasan a «Activo» en la BD.
-    /// Keycloak se consulta por <c>KeycloakId</c> (el <c>sub</c>), no por el <c>PublicId</c> de la BD.
+    /// Keycloak se consulta por el <c>KeycloakId</c> (su Id interno); la BD, por el Id puro del usuario.
     /// </summary>
     private async Task SynchronizePendingUsersAsync()
     {
@@ -117,12 +117,12 @@ public sealed class ListUsersUseCase : IListUsersUseCase
             return;
         }
 
-        foreach (var keycloakId in await _userRepository.GetPendingKeycloakIdsAsync())
+        foreach (var usuario in await _userRepository.GetPendingUsersAsync())
         {
-            var pendiente = await _proveedorIdentidad.TieneCambioDeContrasenaPendienteAsync(keycloakId);
+            var pendiente = await _proveedorIdentidad.TieneCambioDeContrasenaPendienteAsync(usuario.KeycloakId);
             if (pendiente.IsSuccess && !pendiente.Valor)
             {
-                await _userRepository.ActivatePendingAsync(keycloakId);
+                await _userRepository.ActivatePendingAsync(usuario.UserId);
             }
         }
     }

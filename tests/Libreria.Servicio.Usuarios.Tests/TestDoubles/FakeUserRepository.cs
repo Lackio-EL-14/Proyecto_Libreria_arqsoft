@@ -10,20 +10,26 @@ public sealed class FakeUserRepository : IUserRepository
 
     public bool IsActiveAdministrator { get; set; }
 
+    public int? LastAdministratorCheckUserId { get; private set; }
+
     public List<UserListItemDto> UserList { get; } = [];
 
     public string? LastListStatus { get; private set; }
 
     public Dictionary<int, string> Names { get; } = new();
 
+    /// <summary>Transitorio: nombres por KeycloakId (sub).</summary>
+    public Dictionary<Guid, string> KeycloakNames { get; } = new();
+
     public bool EmailExists { get; set; }
 
     public Dictionary<string, int> ActiveRoles { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
-    public User? UserByPublicId { get; set; }
-
     public User? CreatedUser { get; private set; }
+
+    /// <summary>Id que devuelve el próximo alta (los semilla son 1 y 2).</summary>
+    public int NextUserId { get; set; } = 10;
 
     public List<UserDeactivationData> UsersForDeactivation { get; } = [];
 
@@ -31,21 +37,16 @@ public sealed class FakeUserRepository : IUserRepository
 
     public int? DeactivatedUserId { get; private set; }
 
-    public Guid? DeactivatedByUserId { get; private set; }
+    public int? DeactivatedByUserId { get; private set; }
 
     public HashSet<string> ExistingUsernames { get; } =
         new(StringComparer.OrdinalIgnoreCase);
 
+    public int? LastSessionUserId { get; private set; }
+
     public Task<bool> IsSessionActiveAsync(int userId)
     {
-        return Task.FromResult(SessionActive);
-    }
-
-    public Guid? LastSessionPublicId { get; private set; }
-
-    public Task<bool> IsSessionActiveAsync(Guid publicId)
-    {
-        LastSessionPublicId = publicId;
+        LastSessionUserId = userId;
         return Task.FromResult(SessionActive);
     }
 
@@ -61,13 +62,11 @@ public sealed class FakeUserRepository : IUserRepository
         return Task.FromResult(result);
     }
 
-    public Dictionary<Guid, string> PublicNames { get; } = new();
-
     public Task<IReadOnlyDictionary<Guid, string>> GetFullNamesByKeycloakIdsAsync(
-        IReadOnlyCollection<Guid> publicIds)
+        IReadOnlyCollection<Guid> keycloakIds)
     {
-        IReadOnlyDictionary<Guid, string> result = PublicNames
-            .Where(pair => publicIds.Contains(pair.Key))
+        IReadOnlyDictionary<Guid, string> result = KeycloakNames
+            .Where(pair => keycloakIds.Contains(pair.Key))
             .ToDictionary(pair => pair.Key, pair => pair.Value);
         return Task.FromResult(result);
     }
@@ -78,9 +77,9 @@ public sealed class FakeUserRepository : IUserRepository
             ExistingUsernames.Contains(username));
     }
 
-
-    public Task<bool> IsActiveAdministratorAsync(Guid userId)
+    public Task<bool> IsActiveAdministratorAsync(int userId)
     {
+        LastAdministratorCheckUserId = userId;
         return Task.FromResult(IsActiveAdministrator);
     }
 
@@ -95,7 +94,6 @@ public sealed class FakeUserRepository : IUserRepository
 
         return Task.FromResult(result);
     }
-
 
     public Task<bool> EmailExistsAsync(string email)
     {
@@ -122,23 +120,10 @@ public sealed class FakeUserRepository : IUserRepository
         return Task.FromResult(roles);
     }
 
-    public Task<Guid> CreatePendingAsync(User user)
+    public Task<int> CreatePendingAsync(User user)
     {
         CreatedUser = user;
-
-        var publicId = user.PublicId == Guid.Empty
-            ? Guid.NewGuid()
-            : user.PublicId;
-
-        return Task.FromResult(publicId);
-    }
-
-    public Task<User?> GetByPublicIdAsync(Guid publicId)
-    {
-        return Task.FromResult(
-            UserByPublicId?.PublicId == publicId
-                ? UserByPublicId
-                : null);
+        return Task.FromResult(NextUserId);
     }
 
     public Task<IReadOnlyList<UserDeactivationData>>
@@ -150,7 +135,7 @@ public sealed class FakeUserRepository : IUserRepository
 
     public Task<bool> DeactivateAsync(
         int userId,
-        Guid modifiedByUserId)
+        int modifiedByUserId)
     {
         DeactivatedUserId = userId;
         DeactivatedByUserId = modifiedByUserId;
@@ -158,44 +143,39 @@ public sealed class FakeUserRepository : IUserRepository
         return Task.FromResult(DeactivateResult);
     }
 
-    /// <summary>KeycloakId (sub) → PublicId de la BD. En la realidad son distintos para los usuarios nuevos.</summary>
-    public Dictionary<Guid, Guid> PublicIdByKeycloakId { get; } = new();
+    /// <summary>Id puro → KeycloakId (sub) de los usuarios que tienen cuenta en Keycloak.</summary>
+    public Dictionary<int, Guid> KeycloakIdByUserId { get; } = new();
 
-    public List<Guid> ActivatedKeycloakIds { get; } = [];
+    public List<int> ActivatedUserIds { get; } = [];
 
-    public List<Guid> PasswordChangesRegistered { get; } = [];
+    public List<int> PasswordChangesRegistered { get; } = [];
 
-    public Task<IReadOnlyList<Guid>> GetPendingKeycloakIdsAsync()
+    public Task<IReadOnlyList<UsuarioPendiente>> GetPendingUsersAsync()
     {
-        IReadOnlyList<Guid> pending = PublicIdByKeycloakId
-            .Where(pair => UserList.Any(user => user.PublicId == pair.Value && user.Status == "Pendiente"))
-            .Select(pair => pair.Key)
+        IReadOnlyList<UsuarioPendiente> pending = KeycloakIdByUserId
+            .Where(pair => UserList.Any(user => user.Id == pair.Key && user.Status == "Pendiente"))
+            .Select(pair => new UsuarioPendiente(pair.Key, pair.Value))
             .ToList();
 
         return Task.FromResult(pending);
     }
 
-    public Task<bool> ActivatePendingAsync(Guid keycloakId)
+    public Task<bool> ActivatePendingAsync(int userId)
     {
-        if (!PublicIdByKeycloakId.TryGetValue(keycloakId, out var publicId))
-        {
-            return Task.FromResult(false);
-        }
-
-        var index = UserList.FindIndex(user => user.PublicId == publicId && user.Status == "Pendiente");
+        var index = UserList.FindIndex(user => user.Id == userId && user.Status == "Pendiente");
         if (index < 0)
         {
             return Task.FromResult(false);
         }
 
         UserList[index] = UserList[index] with { Status = "Activo" };
-        ActivatedKeycloakIds.Add(keycloakId);
+        ActivatedUserIds.Add(userId);
         return Task.FromResult(true);
     }
 
-    public Task<bool> RegisterPasswordChangeAsync(Guid keycloakId)
+    public Task<bool> RegisterPasswordChangeAsync(int userId)
     {
-        PasswordChangesRegistered.Add(keycloakId);
+        PasswordChangesRegistered.Add(userId);
         return Task.FromResult(true);
     }
 }

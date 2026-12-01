@@ -18,7 +18,7 @@ public sealed class GetUserRolesUseCase : IGetUserRolesUseCase
 
     public async Task<IReadOnlyList<string>?> ExecuteAsync()
     {
-        if (_currentUser.UserId is not Guid currentUserId)
+        if (_currentUser.UserId is not int currentUserId)
         {
             return null;
         }

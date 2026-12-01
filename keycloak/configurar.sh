@@ -11,10 +11,14 @@
 #
 # Con las variables de .env:
 #   1. asigna los secretos de los clientes confidenciales;
-#   2. crea admin y vendedor con los GUID de docs/contratos/datos-semilla.md
-#      (si ya existen, no los toca) y les asegura su rol;
-#   3. fija sus contraseñas de desarrollo (definitivas, sin UPDATE_PASSWORD);
-#   4. habilita o deshabilita el cliente libreria-pruebas (solo desarrollo).
+#   2. declara el atributo usuario_id en el user profile del realm (US-172) y
+#      asegura el mapper que lo emite como claim usuario_id en libreria-front y
+#      libreria-pruebas (Keycloak 26 descarta los atributos no declarados);
+#   3. crea admin y vendedor con su id fijo de Keycloak (si ya existen, no los
+#      toca) y les asegura su rol y su usuario_id (1 y 2, el Id del MS Usuarios,
+#      docs/contratos/datos-semilla.md);
+#   4. fija sus contraseñas de desarrollo (definitivas, sin UPDATE_PASSWORD);
+#   5. habilita o deshabilita el cliente libreria-pruebas (solo desarrollo).
 #
 # Nunca imprime secretos ni contraseñas.
 # =========================================================
@@ -81,12 +85,32 @@ fijar_secreto libreria-front "$KEYCLOAK_FRONT_CLIENT_SECRET"
 fijar_secreto libreria-usuarios-admin "$KEYCLOAK_USUARIOS_ADMIN_CLIENT_SECRET"
 fijar_secreto libreria-usuarios-verificacion "$KEYCLOAK_USUARIOS_VERIFICACION_CLIENT_SECRET"
 
+echo "Atributo usuario_id (US-172):"
+# El user profile se reemplaza completo con keycloak/user-profile.json (idempotente).
+kc update users/profile -r "$REALM" -f /config/user-profile.json >/dev/null
+echo "  user profile con el atributo usuario_id (solo administradores)"
+
+asegurar_mapper_usuario_id() {
+    local cliente="$1" id
+    id="$(id_cliente "$cliente")"
+    if kc get "clients/$id/protocol-mappers/models" -r "$REALM" --fields name --format csv --noquotes | grep -qx "usuario_id"; then
+        echo "  mapper usuario_id ya existe: $cliente"
+        return
+    fi
+    printf '%s' '{"name":"usuario_id","protocol":"openid-connect","protocolMapper":"oidc-usermodel-attribute-mapper","config":{"user.attribute":"usuario_id","claim.name":"usuario_id","jsonType.label":"int","multivalued":"false","access.token.claim":"true","id.token.claim":"true","userinfo.token.claim":"true","introspection.token.claim":"true"}}' \
+        | kc create "clients/$id/protocol-mappers/models" -r "$REALM" -f - >/dev/null
+    echo "  mapper usuario_id creado: $cliente"
+}
+
+asegurar_mapper_usuario_id libreria-front
+asegurar_mapper_usuario_id libreria-pruebas
+
 echo "Usuarios semilla:"
 # partialImport con ifResourceExists=SKIP conserva el id del JSON y no toca a los que ya existen.
 kc create partialImport -r "$REALM" -f /config/usuarios-semilla.json >/dev/null
 
 asegurar_usuario() {
-    local id="$1" usuario="$2" rol="$3" contrasena="$4" nombre
+    local id="$1" usuario="$2" rol="$3" contrasena="$4" usuario_id="$5" nombre
     nombre="$(kc get "users/$id" -r "$REALM" --fields username --format csv --noquotes 2>/dev/null || true)"
     if [[ "$nombre" != "$usuario" ]]; then
         echo "ERROR: el usuario $usuario no tiene el id $id; borre el volumen (docker compose down -v) o el usuario en Keycloak." >&2
@@ -95,11 +119,13 @@ asegurar_usuario() {
     kc add-roles -r "$REALM" --uid "$id" --rolename "$rol" >/dev/null
     kc set-password -r "$REALM" --userid "$id" --new-password "$contrasena" >/dev/null
     kc update "users/$id" -r "$REALM" -s 'requiredActions=[]' -s enabled=true >/dev/null
-    echo "  $usuario ($id) con rol $rol y contraseña de desarrollo"
+    # --merge conserva el resto de la representación (nombre, correo, otros atributos).
+    kc update "users/$id" -r "$REALM" --merge -s "attributes.usuario_id=[\"$usuario_id\"]" >/dev/null
+    echo "  $usuario ($id) con rol $rol, usuario_id $usuario_id y contraseña de desarrollo"
 }
 
-asegurar_usuario a0000000-0000-0000-0000-000000000001 admin Administrador "$KEYCLOAK_ADMIN_SEMILLA_PASSWORD"
-asegurar_usuario a0000000-0000-0000-0000-000000000002 vendedor Vendedor "$KEYCLOAK_VENDEDOR_SEMILLA_PASSWORD"
+asegurar_usuario a0000000-0000-0000-0000-000000000001 admin Administrador "$KEYCLOAK_ADMIN_SEMILLA_PASSWORD" 1
+asegurar_usuario a0000000-0000-0000-0000-000000000002 vendedor Vendedor "$KEYCLOAK_VENDEDOR_SEMILLA_PASSWORD" 2
 
 echo "Cliente de pruebas (solo desarrollo):"
 habilitar_pruebas="false"
