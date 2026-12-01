@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 
 namespace Libreria.Client.Seguridad;
@@ -14,9 +15,19 @@ public static class ClaimsKeycloak
     public const string Correo = "email";
     public const string Roles = "roles";
 
+    /// <summary>Id puro del usuario en el MS Usuarios (atributo de Keycloak, US-172). Lo usa la bitácora.</summary>
+    public const string UsuarioId = "usuario_id";
+
     /// <summary>Id del usuario en Keycloak (el <c>sub</c>), o <c>null</c> si no es un GUID.</summary>
     public static Guid? ObtenerSub(this ClaimsPrincipal? principal) =>
         Guid.TryParse(principal?.FindFirst(Sub)?.Value, out var sub) && sub != Guid.Empty ? sub : null;
+
+    /// <summary>Id del usuario en el MS Usuarios (claim <c>usuario_id</c>), o <c>null</c> si falta o no es un entero positivo.</summary>
+    public static int? ObtenerUsuarioId(this ClaimsPrincipal? principal) =>
+        int.TryParse(principal?.FindFirst(UsuarioId)?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
+            && id > 0
+            ? id
+            : null;
 
     /// <summary>Nombre para mostrar: <c>name</c> o, si falta, el nombre de usuario.</summary>
     public static string NombreVisible(this ClaimsPrincipal? principal) =>

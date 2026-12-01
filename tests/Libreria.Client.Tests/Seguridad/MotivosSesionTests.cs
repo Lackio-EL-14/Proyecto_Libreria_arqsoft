@@ -50,6 +50,28 @@ public sealed class MotivosSesionTests
         Assert.Equal("vendedor", principal.Identity!.Name);
     }
 
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("27", 27)]
+    [InlineData("0", null)]
+    [InlineData("-2", null)]
+    [InlineData("a0000000-0000-0000-0000-000000000001", null)]
+    [InlineData("", null)]
+    public void ClaimsKeycloak_LeeElUsuarioIdDeLaBitacora(string valor, int? esperado)
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("usuario_id", valor)], "prueba"));
+
+        Assert.Equal(esperado, principal.ObtenerUsuarioId());
+    }
+
+    [Fact]
+    public void SinClaimUsuarioId_DevuelveNull()
+    {
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "a0000000-0000-0000-0000-000000000001")], "prueba"));
+
+        Assert.Null(principal.ObtenerUsuarioId());
+    }
+
     [Fact]
     public void SinSubValido_DevuelveNull()
     {

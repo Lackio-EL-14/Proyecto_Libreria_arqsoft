@@ -40,6 +40,11 @@ public sealed class EnrutamientoTests : IClassFixture<ServiciosFalsos>, IAsyncLi
     [InlineData("/api/historico/8f6c1a52-0000-4000-8000-000000000002", "productos")]
     [InlineData("/api/usuarios", "usuarios")]
     [InlineData("/api/usuarios/nombres?ids=8f6c1a52-0000-4000-8000-000000000003", "usuarios")]
+    [InlineData("/api/ventas", "ventas")]
+    [InlineData("/api/ventas/3/estado", "ventas")]
+    [InlineData("/api/ventas?desde=2026-11-01&estado=Completada", "ventas")]
+    [InlineData("/api/reportes/comprobante/1", "reportes")]
+    [InlineData("/api/reportes/ventas-por-cliente?desde=2026-11-01&hasta=2026-11-30", "reportes")]
     public async Task La_ruta_llega_a_su_microservicio_con_ruta_y_query_intactas(string url, string servicioEsperado)
     {
         var eco = await _cliente.GetFromJsonAsync<EcoDelServicio>(url);
@@ -71,7 +76,8 @@ public sealed class EnrutamientoTests : IClassFixture<ServiciosFalsos>, IAsyncLi
     }
 
     [Theory]
-    [InlineData("/api/reportes")]
+    [InlineData("/api/reportesx")]
+    [InlineData("/api/ventasx/1")]
     [InlineData("/api/auth/login")]
     [InlineData("/api/clientesx")]
     [InlineData("/otra/cosa")]

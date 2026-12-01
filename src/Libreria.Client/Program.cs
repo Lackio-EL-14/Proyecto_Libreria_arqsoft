@@ -20,6 +20,11 @@ builder.Services
 
         options.Conventions.AuthorizeFolder("/Clientes", PoliticasAcceso.GestionClientes);
         options.Conventions.AuthorizeFolder("/Proveedores", PoliticasAcceso.SoloAdministrador);
+
+        // Sprint final: el Vendedor registra y consulta ventas y ve el comprobante; los reportes 2 y 3
+        // son solo de Administrador (la anulación la restringe también el MS Ventas).
+        options.Conventions.AuthorizeFolder("/Ventas", PoliticasAcceso.GestionVentas);
+        options.Conventions.AuthorizeFolder("/Reportes", PoliticasAcceso.SoloAdministrador);
     })
     .AddMvcOptions(options =>
     {
@@ -38,7 +43,9 @@ builder.Services
     .AddModuloClientes()
     .AddModuloProveedores()
     .AddModuloProductos()
-    .AddModuloUsuarios();
+    .AddModuloUsuarios()
+    .AddModuloVentas()
+    .AddModuloReportes();
 
 builder.Services.AddMemoryCache();
 builder.Services.Configure<SesionActivaOptions>(

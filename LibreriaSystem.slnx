@@ -6,6 +6,8 @@
     <Project Path="src/Libreria.Servicio.Productos/Libreria.Servicio.Productos.csproj" />
     <Project Path="src/Libreria.Servicio.Usuarios/Libreria.Servicio.Usuarios.csproj" />
     <Project Path="src/Libreria.Servicio.Proveedores/Libreria.Servicio.Proveedores.csproj" />
+    <Project Path="src/Libreria.Servicio.Ventas/Libreria.Servicio.Ventas.csproj" />
+    <Project Path="src/Libreria.Servicio.Reportes/Libreria.Servicio.Reportes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Libreria.Client.Tests/Libreria.Client.Tests.csproj" />
@@ -14,5 +16,7 @@
     <Project Path="tests/Libreria.Servicio.Productos.Tests/Libreria.Servicio.Productos.Tests.csproj" />
     <Project Path="tests/Libreria.Servicio.Proveedores.Tests/Libreria.Servicio.Proveedores.Tests.csproj" />
     <Project Path="tests/Libreria.Servicio.Usuarios.Tests/Libreria.Servicio.Usuarios.Tests.csproj" />
+    <Project Path="tests/Libreria.Servicio.Ventas.Tests/Libreria.Servicio.Ventas.Tests.csproj" />
+    <Project Path="tests/Libreria.Servicio.Reportes.Tests/Libreria.Servicio.Reportes.Tests.csproj" />
   </Folder>
 </Solution>

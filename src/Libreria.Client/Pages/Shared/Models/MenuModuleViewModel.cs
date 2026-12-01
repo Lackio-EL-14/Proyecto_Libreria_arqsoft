@@ -3,7 +3,8 @@ namespace Libreria.Client.Pages.Shared.Models;
 public sealed record MenuModuleViewModel(
     string CurrentPage,
     bool EsAdministrador,
-    bool PuedeGestionarClientes)
+    bool PuedeGestionarClientes,
+    bool PuedeGestionarVentas = false)
 {
     public string ActiveClass(string path)
     {

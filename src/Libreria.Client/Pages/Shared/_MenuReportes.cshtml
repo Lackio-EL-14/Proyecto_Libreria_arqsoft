@@ -1,0 +1,16 @@
+@model Libreria.Client.Pages.Shared.Models.MenuModuleViewModel
+@{
+    // Reportes 2 y 3: solo Administrador (sprint final). Aparece cuando existe la página (US-165).
+    var urlReportes = Url.Page("/Reportes/Index");
+}
+
+@if (Model.EsAdministrador && urlReportes is not null)
+{
+    <div class="sidebar-section">
+        <span class="sidebar-section__title">Reportes</span>
+        <a class="sidebar-link @Model.ActiveClass("/Reportes")" href="@urlReportes" title="Reportes">
+            <span class="sidebar-link__icon"><partial name="_Icono" model="@("reportes")" /></span>
+            <span class="sidebar-link__text">Reportes</span>
+        </a>
+    </div>
+}

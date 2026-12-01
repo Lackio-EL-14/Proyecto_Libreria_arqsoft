@@ -2,7 +2,9 @@ using System.Net.Http.Headers;
 using Libreria.Client.Adapters.Clientes;
 using Libreria.Client.Adapters.Productos;
 using Libreria.Client.Adapters.Proveedores;
+using Libreria.Client.Adapters.Reportes;
 using Libreria.Client.Adapters.Usuarios;
+using Libreria.Client.Adapters.Ventas;
 using Libreria.Client.Clients.Common;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -30,7 +32,7 @@ public static class ApiGateway
         return services;
     }
 
-    /// <summary>El <c>HttpClient</c> «ApiGateway» que usan los cuatro adaptadores.</summary>
+    /// <summary>El <c>HttpClient</c> «ApiGateway» que usan todos los adaptadores.</summary>
     public static IServiceCollection AddApiGateway(this IServiceCollection services, IConfiguration configuration)
     {
         var baseAddress = LeerUrlDelGateway(configuration);
@@ -60,6 +62,13 @@ public static class ApiGateway
 
     public static IServiceCollection AddModuloUsuarios(this IServiceCollection services) =>
         services.AddScoped<IUsuariosApi, UsuariosApiAdapter>();
+
+    // Sprint final (US-142): proceso principal (saga) y reportes.
+    public static IServiceCollection AddModuloVentas(this IServiceCollection services) =>
+        services.AddScoped<IVentasApi, VentasApiAdapter>();
+
+    public static IServiceCollection AddModuloReportes(this IServiceCollection services) =>
+        services.AddScoped<IReportesApi, ReportesApiAdapter>();
 
     private static Uri LeerUrlDelGateway(IConfiguration configuration)
     {

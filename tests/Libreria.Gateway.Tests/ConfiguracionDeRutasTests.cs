@@ -28,6 +28,8 @@ public sealed class ConfiguracionDeRutasTests
             ["g1-categorias"] = ("productos", "/api/categorias/{**resto}"),
             ["g1-marcas"] = ("productos", "/api/marcas/{**resto}"),
             ["g1-historico"] = ("productos", "/api/historico/{**resto}"),
+            ["g1-ventas"] = ("ventas", "/api/ventas/{**resto}"),
+            ["g1-reportes"] = ("reportes", "/api/reportes/{**resto}"),
             ["g2-usuarios"] = ("usuarios", "/api/usuarios/{**resto}")
         }, rutas);
 
@@ -35,6 +37,8 @@ public sealed class ConfiguracionDeRutasTests
         Assert.Equal("http://localhost:5101", configuracion[GatewayFactory.ClaveDestino("proveedores")]);
         Assert.Equal("http://localhost:5104", configuracion[GatewayFactory.ClaveDestino("productos")]);
         Assert.Equal("http://localhost:5102", configuracion[GatewayFactory.ClaveDestino("usuarios")]);
+        Assert.Equal("http://localhost:5105", configuracion[GatewayFactory.ClaveDestino("ventas")]);
+        Assert.Equal("http://localhost:5106", configuracion[GatewayFactory.ClaveDestino("reportes")]);
     }
 
     [Fact]
@@ -115,9 +119,9 @@ public sealed class ConfiguracionDeRutasTests
 
         var estado = gateway.Services.GetRequiredService<IProxyStateLookup>();
 
-        Assert.Equal(7, estado.GetRoutes().Count());
+        Assert.Equal(9, estado.GetRoutes().Count());
         Assert.Equal(
-            ["clientes", "productos", "proveedores", "usuarios"],
+            ["clientes", "productos", "proveedores", "reportes", "usuarios", "ventas"],
             estado.GetClusters().Select(c => c.ClusterId).Order());
     }
 }

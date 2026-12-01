@@ -1,0 +1,28 @@
+@model Libreria.Client.Pages.Shared.Models.MenuModuleViewModel
+@{
+    // Administrador y Vendedor registran y consultan ventas (sprint final). Cada enlace aparece
+    // cuando su página existe: Registrar (US-156) y el listado (US-158).
+    var urlRegistrar = Url.Page("/Ventas/Registrar");
+    var urlVentas = Url.Page("/Ventas/Index");
+}
+
+@if (Model.PuedeGestionarVentas && (urlRegistrar is not null || urlVentas is not null))
+{
+    <div class="sidebar-section">
+        <span class="sidebar-section__title">Ventas</span>
+        @if (urlRegistrar is not null)
+        {
+            <a class="sidebar-link @Model.ActiveClass("/Ventas/Registrar")" href="@urlRegistrar" title="Registrar venta">
+                <span class="sidebar-link__icon"><partial name="_Icono" model="@("registrar")" /></span>
+                <span class="sidebar-link__text">Registrar venta</span>
+            </a>
+        }
+        @if (urlVentas is not null)
+        {
+            <a class="sidebar-link @Model.ActiveClass("/Ventas/Index")" href="@urlVentas" title="Ventas registradas">
+                <span class="sidebar-link__icon"><partial name="_Icono" model="@("ventas")" /></span>
+                <span class="sidebar-link__text">Ventas registradas</span>
+            </a>
+        }
+    </div>
+}

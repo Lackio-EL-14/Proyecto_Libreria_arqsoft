@@ -24,6 +24,14 @@
       "g1-historico": {
         "ClusterId": "productos",
         "Match": { "Path": "/api/historico/{**resto}" }
+      },
+      "g1-ventas": {
+        "ClusterId": "ventas",
+        "Match": { "Path": "/api/ventas/{**resto}" }
+      },
+      "g1-reportes": {
+        "ClusterId": "reportes",
+        "Match": { "Path": "/api/reportes/{**resto}" }
       }
     },
     "Clusters": {
@@ -43,6 +51,18 @@
         "HttpRequest": { "ActivityTimeout": "00:00:30" },
         "Destinations": {
           "principal": { "Address": "http://localhost:5104" }
+        }
+      },
+      "ventas": {
+        "HttpRequest": { "ActivityTimeout": "00:00:30" },
+        "Destinations": {
+          "principal": { "Address": "http://localhost:5105" }
+        }
+      },
+      "reportes": {
+        "HttpRequest": { "ActivityTimeout": "00:00:30" },
+        "Destinations": {
+          "principal": { "Address": "http://localhost:5106" }
         }
       }
     }

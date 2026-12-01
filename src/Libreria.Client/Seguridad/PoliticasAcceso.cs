@@ -7,4 +7,7 @@ public static class PoliticasAcceso
 {
     public const string SoloAdministrador = "SoloAdministrador";
     public const string GestionClientes = "GestionClientes";
+
+    /// <summary>Administrador o Vendedor: registrar y consultar ventas, ver el comprobante.</summary>
+    public const string GestionVentas = "GestionVentas";
 }

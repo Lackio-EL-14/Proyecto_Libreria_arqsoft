@@ -1,0 +1,31 @@
+using Libreria.Servicio.Ventas.Tests.Seguridad;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Libreria.Servicio.Ventas.Tests.Api;
+
+/// <summary>
+/// MS Ventas real (Program.cs, seguridad JWT, manejo de errores) con las claves de Keycloak
+/// reemplazadas por una clave local. Como el esqueleto todavía no tiene controladores de negocio,
+/// se agrega <see cref="ControladorDePrueba"/> para comprobar las políticas.
+/// </summary>
+public sealed class VentasApiFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+
+        // Program.cs exige la cadena al arrancar; ninguna prueba abre la conexión.
+        builder.UseSetting(
+            "ConnectionStrings:VentasDb",
+            "Server=127.0.0.1,1;Database=LibreriaVentasPruebas;TrustServerCertificate=True;");
+
+        builder.ConfigureTestServices(servicios =>
+        {
+            servicios.UsarJwtDePrueba();
+            servicios.AddControllers().AddApplicationPart(typeof(ControladorDePrueba).Assembly);
+        });
+    }
+}

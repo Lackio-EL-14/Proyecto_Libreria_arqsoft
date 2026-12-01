@@ -10,14 +10,14 @@ Microservicios con un Front Razor Pages, un API Gateway YARP, una base de datos 
 | Usuarios | `src/Libreria.Servicio.Usuarios` | 5102 | SQL Server · `LibreriaUsuarios` | Hexagonal |
 | Clientes | `src/Libreria.Servicio.Clientes` | 5103 | MySQL · `libreria_clientes` | Hexagonal |
 | Productos | `src/Libreria.Servicio.Productos` | 5104 | MongoDB · `libreria_productos` (replica set `rs0`) | Clean Architecture |
-| Ventas | `src/Libreria.Servicio.Ventas` (US-142) | 5105 | SQL Server · `LibreriaVentas` (contenedor `ventas-db`, puerto 1435) | Hexagonal |
-| Reportes | `src/Libreria.Servicio.Reportes` (US-142) | 5106 | — (consulta a Ventas, Clientes y Productos) | Clean Architecture |
+| Ventas | `src/Libreria.Servicio.Ventas` | 5105 | SQL Server · `LibreriaVentas` (contenedor `ventas-db`, puerto 1435) | Hexagonal |
+| Reportes | `src/Libreria.Servicio.Reportes` | 5106 | — (consulta a Ventas, Clientes y Productos) | Clean Architecture |
 | Gateway | `src/Libreria.Gateway` | 5080 | — | YARP |
 | Front | `src/Libreria.Client` | 5000 | — | Razor Pages |
 | Keycloak | contenedor `keycloak` | 8080 | Volumen `keycloak_data` · realm `libreria` | Proveedor de identidad (OIDC, JWT RS256) |
 | RabbitMQ | contenedor `rabbitmq` | 5672 · 15672 | Volumen `rabbitmq_data` | *Broker* de la saga (exchange `saga.exchange`) |
 
-Ventas y Reportes vuelven en el sprint final: los proyectos llegan con US-142. El código del entregable anterior quedó como referencia en la rama remota `respaldo/ventas-entrega-final` (Ventas) y en el tag `v3-sba` (Reportes).
+Ventas y Reportes vuelven en el sprint final (esqueletos de US-142; su lógica la completan US-148 a US-165). El código del entregable anterior quedó como referencia en la rama remota `respaldo/ventas-entrega-final` (Ventas) y en el tag `v3-sba` (Reportes).
 
 ## Configuración inicial
 
@@ -139,15 +139,15 @@ Con las bases y RabbitMQ sanos y el `.env` completo:
 ./run-all.ps1
 ```
 
-El script compila y levanta Proveedores, Usuarios, Clientes, Productos, Ventas, Reportes, Gateway y Front (Ventas y Reportes, solo si su proyecto ya existe). Para iniciar cada proceso manualmente, use una consola por comando:
+El script compila y levanta Proveedores, Usuarios, Clientes, Productos, Ventas, Reportes, Gateway y Front. Para iniciar cada proceso manualmente, use una consola por comando:
 
 ```powershell
 dotnet run --project src/Libreria.Servicio.Proveedores
 dotnet run --project src/Libreria.Servicio.Usuarios
 dotnet run --project src/Libreria.Servicio.Clientes
 dotnet run --project src/Libreria.Servicio.Productos
-dotnet run --project src/Libreria.Servicio.Ventas      # desde US-142
-dotnet run --project src/Libreria.Servicio.Reportes    # desde US-142
+dotnet run --project src/Libreria.Servicio.Ventas
+dotnet run --project src/Libreria.Servicio.Reportes
 dotnet run --project src/Libreria.Gateway
 dotnet run --project src/Libreria.Client
 ```
