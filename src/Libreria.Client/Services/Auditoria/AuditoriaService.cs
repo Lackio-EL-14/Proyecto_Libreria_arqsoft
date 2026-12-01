@@ -1,3 +1,4 @@
+using System.Globalization;
 using Libreria.Client.Adapters.Usuarios;
 using Libreria.Client.DTOs.Common;
 using Libreria.Client.DTOs.Productos;
@@ -6,6 +7,8 @@ namespace Libreria.Client.Services.Auditoria;
 
 public sealed class AuditoriaService : IAuditoriaService
 {
+    private const string UsuarioNoDisponible = "Usuario no disponible";
+
     private readonly IUsuariosApi _usuariosClient;
 
     public AuditoriaService(IUsuariosApi usuariosClient)
@@ -14,9 +17,9 @@ public sealed class AuditoriaService : IAuditoriaService
     }
 
     public async Task<AuditoriaRegistroDto> ObtenerAsync(
-        Guid? usuarioCreacionId,
+        int? usuarioCreacionId,
         DateTime? fechaCreacion,
-        Guid? usuarioModificacionId,
+        int? usuarioModificacionId,
         DateTime? fechaModificacion,
         CancellationToken cancellationToken = default)
     {
@@ -33,6 +36,26 @@ public sealed class AuditoriaService : IAuditoriaService
             usuarioModificacionId.HasValue ? fechaModificacion : null);
     }
 
+    public async Task<AuditoriaRegistroDto> ObtenerAsync(
+        Guid? usuarioCreacionId,
+        DateTime? fechaCreacion,
+        Guid? usuarioModificacionId,
+        DateTime? fechaModificacion,
+        CancellationToken cancellationToken = default)
+    {
+        var ids = new[] { usuarioCreacionId, usuarioModificacionId }
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value);
+
+        var nombres = await _usuariosClient.ObtenerNombresPorSubAsync(ids, cancellationToken);
+
+        return new AuditoriaRegistroDto(
+            ResolverNombre(usuarioCreacionId, nombres),
+            fechaCreacion,
+            ResolverNombre(usuarioModificacionId, nombres),
+            usuarioModificacionId.HasValue ? fechaModificacion : null);
+    }
+
     public async Task<IReadOnlyList<HistoricoCostoDto>>
         ResolverUsuariosHistoricoAsync(
             IReadOnlyList<HistoricoCostoDto> historial,
@@ -40,52 +63,51 @@ public sealed class AuditoriaService : IAuditoriaService
     {
         ArgumentNullException.ThrowIfNull(historial);
 
-        var ids = historial
-            .Select(item =>
-                Guid.TryParse(
-                    item.RegistradoPor,
-                    out var usuarioId)
-                    ? usuarioId
-                    : Guid.Empty)
-            .Where(id => id != Guid.Empty)
+        var enteros = historial
+            .Select(item => LeerEntero(item.RegistradoPor))
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
             .Distinct()
             .ToArray();
 
-        var nombres =
-            await _usuariosClient.ObtenerNombresAsync(
-                ids,
-                cancellationToken);
+        var subs = historial
+            .Select(item => LeerGuid(item.RegistradoPor))
+            .Where(id => id.HasValue)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToArray();
+
+        var nombres = enteros.Length == 0
+            ? new Dictionary<int, string>()
+            : await _usuariosClient.ObtenerNombresAsync(enteros, cancellationToken);
+
+        var nombresPorSub = subs.Length == 0
+            ? new Dictionary<Guid, string>()
+            : await _usuariosClient.ObtenerNombresPorSubAsync(subs, cancellationToken);
 
         return historial
             .Select(item =>
             {
-                if (string.IsNullOrWhiteSpace(
-                        item.RegistradoPor))
+                if (LeerEntero(item.RegistradoPor) is int id)
                 {
-                    return item;
+                    return item with { RegistradoPor = ResolverNombre(id, nombres) };
                 }
 
-                if (!Guid.TryParse(
-                        item.RegistradoPor,
-                        out var usuarioId))
+                if (LeerGuid(item.RegistradoPor) is Guid sub)
                 {
-                    return item;
+                    return item with { RegistradoPor = ResolverNombre(sub, nombresPorSub) };
                 }
 
-                var nombre =
-                    nombres.TryGetValue(
-                        usuarioId,
-                        out var nombreUsuario)
-                        ? nombreUsuario
-                        : "Usuario no disponible";
-
-                return item with
-                {
-                    RegistradoPor = nombre
-                };
+                return item;
             })
             .ToList();
     }
+
+    private static int? LeerEntero(string? valor) =>
+        int.TryParse(valor, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0 ? id : null;
+
+    private static Guid? LeerGuid(string? valor) =>
+        Guid.TryParse(valor, out var id) && id != Guid.Empty ? id : null;
 
     private static string? ResolverNombre<TId>(
         TId? usuarioId,
@@ -99,6 +121,12 @@ public sealed class AuditoriaService : IAuditoriaService
 
         return nombres.TryGetValue(usuarioId.Value, out var nombre)
             ? nombre
-            : "Usuario no disponible";
+            : UsuarioNoDisponible;
     }
+
+    private static string ResolverNombre<TId>(
+        TId usuarioId,
+        IReadOnlyDictionary<TId, string> nombres)
+        where TId : notnull =>
+        nombres.TryGetValue(usuarioId, out var nombre) ? nombre : UsuarioNoDisponible;
 }

@@ -33,17 +33,18 @@ public sealed class MotivosSesionTests
     }
 
     [Fact]
-    public void ClaimsKeycloak_LeeSubNombreYRoles()
+    public void ClaimsKeycloak_LeeUsuarioIdNombreYRoles()
     {
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
         [
             new Claim("sub", "a0000000-0000-0000-0000-000000000002"),
+            new Claim("usuario_id", "2"),
             new Claim("preferred_username", "vendedor"),
             new Claim("name", "Vendedor Mostrador"),
             new Claim("roles", "Vendedor")
         ], "prueba", "preferred_username", "roles"));
 
-        Assert.Equal(Guid.Parse("a0000000-0000-0000-0000-000000000002"), principal.ObtenerSub());
+        Assert.Equal(2, principal.ObtenerUsuarioId());
         Assert.Equal("Vendedor Mostrador", principal.NombreVisible());
         Assert.Equal("Vendedor", principal.RolesVisibles());
         Assert.True(principal.IsInRole("Vendedor"));
@@ -72,9 +73,4 @@ public sealed class MotivosSesionTests
         Assert.Null(principal.ObtenerUsuarioId());
     }
 
-    [Fact]
-    public void SinSubValido_DevuelveNull()
-    {
-        Assert.Null(new ClaimsPrincipal(new ClaimsIdentity([new Claim("sub", "no-es-guid")])).ObtenerSub());
-    }
 }

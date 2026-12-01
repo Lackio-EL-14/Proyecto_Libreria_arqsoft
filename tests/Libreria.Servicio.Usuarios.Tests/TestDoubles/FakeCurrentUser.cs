@@ -4,7 +4,11 @@ namespace Libreria.Servicio.Usuarios.Tests.TestDoubles;
 
 public sealed class FakeCurrentUser : ICurrentUser
 {
-    public Guid? UserId { get; set; }
+    /// <summary>Id puro del usuario (claim usuario_id).</summary>
+    public int? UserId { get; set; }
+
+    /// <summary>Id del usuario en Keycloak (claim sub).</summary>
+    public Guid? KeycloakId { get; set; }
 
     public string? Username { get; set; }
 }

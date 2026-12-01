@@ -27,8 +27,8 @@ public sealed class ProveedorIdentidadEnMemoria : IProveedorIdentidad
 
     public ProveedorIdentidadEnMemoria()
     {
-        Agregar(IdAdminSemilla, new UsuarioIdentidad("admin", "admin@libreria.local", "Administrador", "Sistema"), "Administrador");
-        Agregar(IdVendedorSemilla, new UsuarioIdentidad("vendedor", "vendedor@libreria.local", "Vendedor", "Mostrador"), "Vendedor");
+        Agregar(IdAdminSemilla, new UsuarioIdentidad("admin", "admin@libreria.local", "Administrador", "Sistema"), "Administrador", usuarioId: 1);
+        Agregar(IdVendedorSemilla, new UsuarioIdentidad("vendedor", "vendedor@libreria.local", "Vendedor", "Mostrador"), "Vendedor", usuarioId: 2);
     }
 
     /// <summary>Vista de solo lectura para que las pruebas comprueben el estado.</summary>
@@ -69,6 +69,13 @@ public sealed class ProveedorIdentidadEnMemoria : IProveedorIdentidad
             }
 
             usuario.Roles.Add(rol);
+            return Result.Exito();
+        });
+
+    public Task<Result> FijarUsuarioIdAsync(Guid idUsuario, int usuarioId, CancellationToken cancellationToken = default) =>
+        ConUsuario(idUsuario, usuario =>
+        {
+            usuario.UsuarioId = usuarioId;
             return Result.Exito();
         });
 
@@ -142,9 +149,9 @@ public sealed class ProveedorIdentidadEnMemoria : IProveedorIdentidad
         return Task.FromResult(Result.Exito());
     }
 
-    private void Agregar(Guid id, UsuarioIdentidad datos, string? rol)
+    private void Agregar(Guid id, UsuarioIdentidad datos, string? rol, int? usuarioId = null)
     {
-        var usuario = new UsuarioEnMemoria(id, datos);
+        var usuario = new UsuarioEnMemoria(id, datos) { UsuarioId = usuarioId };
         if (rol is not null)
         {
             usuario.Roles.Add(rol);
@@ -188,6 +195,9 @@ public sealed class ProveedorIdentidadEnMemoria : IProveedorIdentidad
         public UsuarioIdentidad Datos { get; }
         public HashSet<string> Roles { get; } = new(StringComparer.Ordinal);
         public bool Habilitado { get; internal set; } = true;
+
+        /// <summary>Atributo <c>usuario_id</c> (Id puro en el MS Usuarios), como en Keycloak.</summary>
+        public int? UsuarioId { get; internal set; }
         public bool CambioPendiente { get; internal set; }
         internal string? Contrasena { get; set; }
         public bool TieneContrasena => Contrasena is not null;

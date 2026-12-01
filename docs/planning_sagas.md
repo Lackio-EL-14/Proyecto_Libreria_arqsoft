@@ -302,6 +302,7 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 ### US-166 – Bitácora de sagas y operaciones (verificación transversal) · sábado 5 · 10 pts
 - [ ] Recorrer con `admin` y `vendedor`: venta, rechazo, anulación y los CRUD existentes; consultar cada BD y comprobar que `UsuarioCreacionId`, `UsuarioModificacionId` y `UsuarioAnulacionId` tienen el **Id puro del usuario en el MS Usuarios** (no el `sub` ni un GUID), también en lo que hace la saga; `HistorialEstadoVenta` y `movimientosStock` completos.
 - [ ] Comprobación de `PublicId` de la sección 4 sin resultados.
+- [ ] Cuando US-173, US-174 y US-175 estén en `develop`, **quitar lo transitorio de US-172**: la rama GUID de `GET api/usuarios/nombres` (y `GetFullNamesByKeycloakIdsAsync`), `IUsuariosApi.ObtenerNombresPorSubAsync`, la sobrecarga `Guid?` de `IAuditoriaService.ObtenerAsync` y la lectura GUID de `ResolverUsuariosHistoricoAsync`.
 - [ ] Corregir o abrir tarjeta al dueño de lo que falte.
 
 ---
@@ -466,11 +467,11 @@ Reglas comunes (cada dueño en **su** MS):
 - Verificación: `docker compose down -v` / `up -d`, CRUD completo desde el Front, la bitácora muestra el Id del usuario, comprobación de `PublicId` (sección 4) vacía en sus carpetas.
 
 ### US-172 – Usuarios: Id puro, claim `usuario_id`, bitácora y Front común · Edson · miércoles 2 (tarde) 🔴
-- [ ] MS Usuarios sin `PublicId`: `DELETE` y `sesion-activa` por `{id:int}` (ya existe `{id:int}/sesion-activa`); `nombres` y `nombres-publicos` reciben Ids `int`; `CreatedByUserId`/`ModifiedByUserId` pasan a `int` (autorreferencia: quién creó o modificó a otro usuario); se conserva `KeycloakId` como vínculo interno. Trim en el dominio (US-167).
-- [ ] Keycloak: atributo `usuario_id` declarado en el *user profile* del realm **desde `keycloak/configurar.sh`** (Admin API, idempotente; editable solo por administradores) y *mapper* `oidc-usermodel-attribute-mapper` (`jsonType int`, *access token*) en `libreria-front` y `libreria-pruebas`, con audiencia `libreria-api`. `admin` = 1 y `vendedor` = 2 en `keycloak/usuarios-semilla.json` y `db/usuarios/`.
-- [ ] Alta de usuario: se conserva el orden actual de `UsuarioFacade` (Keycloak → SQL); dentro de la transacción SQL, después del INSERT, se fija `usuario_id` en Keycloak; si falla, *rollback* y la compensación que ya existe (borra el usuario en Keycloak).
-- [ ] Front común: `UrlProtector` pasa a `Cifrar(string id)`/`Descifrar → string?`; `AuditoriaService` e `IUsuariosApi.ObtenerNombresAsync` por Ids `int`; `ValidarEstadoUsuarioCookieEvents` valida la sesión por `usuario_id`; `IUsuariosApi`, `Pages/Usuarios` y `Pages/Cuenta` sin `PublicId`.
-- [ ] Al llegar a `develop`: **aviso a todos para `docker compose down -v`** (el realm solo se importa si no existe y los tokens sin `usuario_id` se rechazan).
+- [x] MS Usuarios sin `PublicId`: `DELETE` y `sesion-activa` por `{id:int}` (ya existe `{id:int}/sesion-activa`); `nombres` y `nombres-publicos` reciben Ids `int`; `CreatedByUserId`/`ModifiedByUserId` pasan a `int` (autorreferencia: quién creó o modificó a otro usuario); se conserva `KeycloakId` como vínculo interno. Trim en el dominio (US-167).
+- [x] Keycloak: atributo `usuario_id` declarado en el *user profile* del realm **desde `keycloak/configurar.sh`** (Admin API, idempotente; editable solo por administradores) y *mapper* `oidc-usermodel-attribute-mapper` (`jsonType int`, *access token*) en `libreria-front` y `libreria-pruebas`, con audiencia `libreria-api`. `admin` = 1 y `vendedor` = 2 en `keycloak/usuarios-semilla.json` y `db/usuarios/`.
+- [x] Alta de usuario: se conserva el orden actual de `UsuarioFacade` (Keycloak → SQL); dentro de la transacción SQL, después del INSERT, se fija `usuario_id` en Keycloak; si falla, *rollback* y la compensación que ya existe (borra el usuario en Keycloak).
+- [x] Front común: `UrlProtector` pasa a `Cifrar(string id)`/`Descifrar → string?`; `AuditoriaService` e `IUsuariosApi.ObtenerNombresAsync` por Ids `int`; `ValidarEstadoUsuarioCookieEvents` valida la sesión por `usuario_id`; `IUsuariosApi`, `Pages/Usuarios` y `Pages/Cuenta` sin `PublicId`.
+- [x] Al llegar a `develop`: **aviso a todos para `docker compose down -v`** (el realm solo se importa si no existe y los tokens sin `usuario_id` se rechazan).
 
 ### US-173 – Clientes: Id puro · Mateo · miércoles 2
 - [ ] MS Clientes sin `PublicId` (reglas comunes), `IClientesApi` y páginas de Clientes ajustados; Trim (US-167).

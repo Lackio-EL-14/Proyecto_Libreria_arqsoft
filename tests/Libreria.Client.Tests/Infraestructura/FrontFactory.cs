@@ -89,6 +89,7 @@ public sealed class FrontFactory : WebApplicationFactory<Program>
             var identidad = new ClaimsIdentity(
                 [
                     new Claim(ClaimsKeycloak.Sub, "a0000000-0000-0000-0000-000000000001"),
+                    new Claim(ClaimsKeycloak.UsuarioId, "1"),
                     new Claim(ClaimsKeycloak.NombreUsuario, "admin"),
                     new Claim(ClaimsKeycloak.Nombre, "Administrador Sistema"),
                     new Claim(ClaimsKeycloak.Roles, "Administrador")

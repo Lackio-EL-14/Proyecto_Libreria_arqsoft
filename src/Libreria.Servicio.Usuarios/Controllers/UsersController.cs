@@ -64,6 +64,7 @@ public sealed class UsersController : ControllerBase
         return resultado.AActionResult(users => Ok(users));
     }
 
+    /// <summary>El Front la consulta con el <c>usuario_id</c> del token: falso si el usuario está dado de baja.</summary>
     [HttpGet("{id:int}/sesion-activa")]
     [ProducesResponseType(typeof(bool), StatusCodes.Status200OK)]
     public async Task<ActionResult<bool>> IsSessionActiveAsync(int id)
@@ -74,18 +75,9 @@ public sealed class UsersController : ControllerBase
         return Ok(isActive);
     }
 
-    // PublicId es el contrato entre servicios; se conserva la variante numérica
-    // únicamente por compatibilidad con consumidores todavía no migrados.
-    [HttpGet("{publicId:guid}/sesion-activa")]
-    [ProducesResponseType(typeof(bool), StatusCodes.Status200OK)]
-    public async Task<ActionResult<bool>> IsSessionActiveByPublicIdAsync(Guid publicId)
-    {
-        var isActive = await _checkActiveSessionUseCase.ExecuteAsync(publicId);
-        return Ok(isActive);
-    }
-
-    // Contrato de auditoria: GET api/usuarios/nombres?ids=<publicId>,<publicId>.
-    // Conserva compatibilidad con los consumidores que aun envian UsuarioId (int).
+    // Bitácora: GET api/usuarios/nombres?ids=1,2 → { "1": "Administrador Sistema", ... } (Ids puros).
+    // Transitorio hasta US-173, US-174 y US-175: también acepta GUID, que se buscan por KeycloakId,
+    // porque Clientes, Proveedores y Productos todavía guardan el sub del token en su auditoría.
     [HttpGet("nombres")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -100,13 +92,7 @@ public sealed class UsersController : ControllerBase
 
         if (parts.Length == 0)
         {
-            return Ok(new Dictionary<Guid, string>());
-        }
-
-        if (parts.All(part => Guid.TryParse(part, out var id) && id != Guid.Empty))
-        {
-            var publicIds = parts.Select(part => Guid.Parse(part)).ToArray();
-            return Ok(await _getUserNamesUseCase.ExecuteAsync(publicIds));
+            return Ok(new Dictionary<int, string>());
         }
 
         if (parts.All(part => int.TryParse(part, out var id) && id > 0))
@@ -115,40 +101,16 @@ public sealed class UsersController : ControllerBase
             return Ok(await _getUserNamesUseCase.ExecuteAsync(userIds));
         }
 
-        return Problem(
-            title: "Solicitud inválida.",
-            detail: "Los identificadores deben ser GUID válidos o números positivos, sin mezclar formatos.",
-            statusCode: StatusCodes.Status400BadRequest);
-    }
-
-    [HttpGet("nombres-publicos")]
-    [ProducesResponseType(
-        typeof(IReadOnlyDictionary<Guid, string>),
-        StatusCodes.Status200OK)]
-    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
-    public async Task<ActionResult<IReadOnlyDictionary<Guid, string>>> GetPublicNamesAsync(
-        [FromQuery(Name = "ids")] string[] ids)
-    {
-        var parsedIds = new List<Guid>();
-
-        foreach (var value in ids)
+        if (parts.All(part => Guid.TryParse(part, out var id) && id != Guid.Empty))
         {
-            foreach (var part in value.Split(',',
-                StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                if (!Guid.TryParse(part, out var publicId) || publicId == Guid.Empty)
-                {
-                    return Problem(
-                        title: "Solicitud inválida.",
-                        detail: "Los identificadores públicos deben ser GUID válidos.",
-                        statusCode: StatusCodes.Status400BadRequest);
-                }
-
-                parsedIds.Add(publicId);
-            }
+            var keycloakIds = parts.Select(part => Guid.Parse(part)).ToArray();
+            return Ok(await _getUserNamesUseCase.ExecuteAsync(keycloakIds));
         }
 
-        return Ok(await _getUserNamesUseCase.ExecuteAsync(parsedIds));
+        return Problem(
+            title: "Solicitud inválida.",
+            detail: "Los identificadores deben ser números positivos (o GUID, sin mezclar formatos).",
+            statusCode: StatusCodes.Status400BadRequest);
     }
 
     [HttpPost]
@@ -224,7 +186,7 @@ public sealed class UsersController : ControllerBase
         return resultado.AActionResult();
     }
 
-    [HttpDelete("{publicId:guid}")]
+    [HttpDelete("{id:int}")]
     [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
@@ -235,10 +197,10 @@ public sealed class UsersController : ControllerBase
         typeof(ProblemDetails),
         StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DeactivateUserAsync(
-        Guid publicId)
+        int id)
     {
         var result =
-            await _deactivateUserUseCase.ExecuteAsync(publicId);
+            await _deactivateUserUseCase.ExecuteAsync(id);
 
         return result switch
         {

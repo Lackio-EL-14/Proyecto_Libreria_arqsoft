@@ -9,6 +9,7 @@
       "emailVerified": true,
       "firstName": "Administrador",
       "lastName": "Sistema",
+      "attributes": { "usuario_id": ["1"] },
       "realmRoles": ["Administrador"]
     },
     {
@@ -19,6 +20,7 @@
       "emailVerified": true,
       "firstName": "Vendedor",
       "lastName": "Mostrador",
+      "attributes": { "usuario_id": ["2"] },
       "realmRoles": ["Vendedor"]
     }
   ]

@@ -36,6 +36,12 @@ public interface IProveedorIdentidad
     Task<Result> AsignarRolAsync(Guid idUsuario, string rol, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Guarda el atributo <c>usuario_id</c> con el Id puro del usuario en el MS Usuarios (US-172).
+    /// Keycloak lo emite en el claim <c>usuario_id</c>, que usa la bitácora de todos los MS. Idempotente.
+    /// </summary>
+    Task<Result> FijarUsuarioIdAsync(Guid idUsuario, int usuarioId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Fija la contraseña. Con <paramref name="temporal"/> = <c>true</c>, el proveedor exige
     /// <c>UPDATE_PASSWORD</c> y no emite el token hasta que el usuario la cambia (US-130 y US-131).
     /// </summary>

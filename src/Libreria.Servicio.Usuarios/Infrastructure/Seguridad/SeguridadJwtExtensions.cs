@@ -65,7 +65,7 @@ public static class SeguridadJwtExtensions
                 };
                 options.Events = new JwtBearerEvents
                 {
-                    OnTokenValidated = ExigirSujeto,
+                    OnTokenValidated = ExigirUsuarioId,
                     OnChallenge = ResponderNoAutenticadoAsync,
                     OnForbidden = ResponderSinPermisoAsync
                 };
@@ -85,15 +85,14 @@ public static class SeguridadJwtExtensions
     }
 
     /// <summary>
-    /// La bitácora guarda el <c>sub</c> del token (US-127): un token sin un <c>sub</c> GUID no
-    /// identifica al usuario y se rechaza con 401, en lugar de fallar después al auditar.
+    /// La bitácora guarda el Id puro del usuario (claim <c>usuario_id</c>, US-172): un token sin ese
+    /// claim no identifica al usuario y se rechaza con 401, en lugar de fallar después al auditar.
     /// </summary>
-    private static Task ExigirSujeto(TokenValidatedContext context)
+    private static Task ExigirUsuarioId(TokenValidatedContext context)
     {
-        var sub = context.Principal?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(sub, out var id) || id == Guid.Empty)
+        if (context.Principal.ObtenerUsuarioId() is null)
         {
-            context.Fail("El token no identifica al usuario (sub).");
+            context.Fail(new UsuarioNoIdentificadoException());
         }
 
         return Task.CompletedTask;
@@ -116,6 +115,7 @@ public static class SeguridadJwtExtensions
             {
                 null => "Falta el token de acceso (Authorization: Bearer).",
                 SecurityTokenExpiredException => "El token de acceso venció. Inicie sesión de nuevo.",
+                UsuarioNoIdentificadoException => UsuarioNoIdentificadoException.Mensaje,
                 _ => "El token de acceso no es válido (firma, emisor o audiencia)."
             });
     }
@@ -139,4 +139,14 @@ public static class SeguridadJwtExtensions
         string.IsNullOrWhiteSpace(valor)
             ? throw new InvalidOperationException($"Falta configurar {clave} (ver docs/contratos/keycloak.md).")
             : valor.TrimEnd('/');
+}
+
+/// <summary>
+/// El token es válido pero no trae el claim <c>usuario_id</c> (Id del usuario en este MS), que la
+/// bitácora necesita. Pasa con las sesiones abiertas antes de que el realm emitiera ese claim (US-172).
+/// </summary>
+public sealed class UsuarioNoIdentificadoException() : Exception(Mensaje)
+{
+    public const string Mensaje =
+        "El token no identifica al usuario (falta usuario_id). Cierre la sesión e ingrese de nuevo.";
 }

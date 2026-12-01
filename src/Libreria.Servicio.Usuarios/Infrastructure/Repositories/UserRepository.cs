@@ -22,39 +22,7 @@ public sealed class UserRepository : IUserRepository
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
 
-        command.CommandText = """
-            SELECT COUNT(1)
-            FROM dbo.Usuario u
-            INNER JOIN dbo.Rol r
-                ON r.RolId = u.RolId
-            WHERE u.UsuarioId = @UserId
-              AND u.Estado = @ActiveStatus
-              AND r.Estado = 1;
-            """;
-
-        AddParameter(
-            command,
-            "@UserId",
-            userId,
-            DbType.Int32);
-
-        AddParameter(
-            command,
-            "@ActiveStatus",
-            UserStatuses.Active,
-            DbType.String,
-            20);
-
-        return Convert.ToInt32(
-            await command.ExecuteScalarAsync()) == 1;
-    }
-
-    public async Task<bool> IsSessionActiveAsync(Guid keycloakId)
-    {
-        await using var connection = _connectionFactory.CreateConnection();
-        await using var command = connection.CreateCommand();
-
-        // El usuario de la sesión se identifica por el sub del token de Keycloak (US-125).
+        // El usuario de la sesión se identifica por el claim usuario_id del token (US-172).
         // Solo la baja (Inactivo) corta la sesión: un usuario «Pendiente» que ya tiene token
         // cambió su contraseña temporal, porque Keycloak no lo emite antes (US-131).
         command.CommandText = """
@@ -62,12 +30,12 @@ public sealed class UserRepository : IUserRepository
             FROM dbo.Usuario u
             INNER JOIN dbo.Rol r
                 ON r.RolId = u.RolId
-            WHERE u.KeycloakId = @KeycloakId
+            WHERE u.UsuarioId = @UserId
               AND u.Estado <> @InactiveStatus
               AND r.Estado = 1;
             """;
 
-        AddParameter(command, "@KeycloakId", keycloakId, DbType.Guid);
+        AddParameter(command, "@UserId", userId, DbType.Int32);
         AddParameter(
             command,
             "@InactiveStatus",
@@ -141,12 +109,13 @@ public sealed class UserRepository : IUserRepository
     }
 
 
+    // Transitorio hasta US-173, US-174 y US-175: auditoría guardada con el sub de Keycloak.
     public async Task<IReadOnlyDictionary<Guid, string>> GetFullNamesByKeycloakIdsAsync(
-        IReadOnlyCollection<Guid> publicIds)
+        IReadOnlyCollection<Guid> keycloakIds)
     {
-        ArgumentNullException.ThrowIfNull(publicIds);
+        ArgumentNullException.ThrowIfNull(keycloakIds);
 
-        var ids = publicIds
+        var ids = keycloakIds
             .Where(id => id != Guid.Empty)
             .Distinct()
             .ToArray();
@@ -162,7 +131,7 @@ public sealed class UserRepository : IUserRepository
 
         for (var i = 0; i < ids.Length; i++)
         {
-            parameters[i] = $"@PublicId{i}";
+            parameters[i] = $"@KeycloakId{i}";
             AddParameter(command, parameters[i], ids[i], DbType.Guid);
         }
 
@@ -183,7 +152,7 @@ public sealed class UserRepository : IUserRepository
         return result;
     }
 
-    public async Task<bool> IsActiveAdministratorAsync(Guid userId)
+    public async Task<bool> IsActiveAdministratorAsync(int userId)
     {
         await using var connection =
             _connectionFactory.CreateConnection();
@@ -196,7 +165,7 @@ public sealed class UserRepository : IUserRepository
             FROM dbo.Usuario u
             INNER JOIN dbo.Rol r
                 ON r.RolId = u.RolId
-            WHERE u.KeycloakId = @UserId
+            WHERE u.UsuarioId = @UserId
             AND u.Estado = @ActiveStatus
             AND r.Nombre = @AdministratorRole
             AND r.Estado = 1;
@@ -206,7 +175,7 @@ public sealed class UserRepository : IUserRepository
             command,
             "@UserId",
             userId,
-            DbType.Guid);
+            DbType.Int32);
 
         AddParameter(
             command,
@@ -237,7 +206,7 @@ public sealed class UserRepository : IUserRepository
 
         command.CommandText = """
             SELECT
-                u.PublicId,
+                u.UsuarioId,
                 u.NombreCompleto,
                 u.NombreUsuario,
                 u.Correo,
@@ -266,8 +235,8 @@ public sealed class UserRepository : IUserRepository
         {
             users.Add(
                 new UserListItemDto(
-                    reader.GetGuid(
-                        reader.GetOrdinal("PublicId")),
+                    reader.GetInt32(
+                        reader.GetOrdinal("UsuarioId")),
                     reader.GetString(
                         reader.GetOrdinal("NombreCompleto")),
                     reader.GetString(
@@ -367,7 +336,7 @@ public sealed class UserRepository : IUserRepository
         return roles;
     }
 
-    public async Task<Guid> CreatePendingAsync(User user)
+    public async Task<int> CreatePendingAsync(User user)
     {
         ArgumentNullException.ThrowIfNull(user);
 
@@ -388,7 +357,7 @@ public sealed class UserRepository : IUserRepository
                 Estado,
                 UsuarioCreacionId
             )
-            OUTPUT INSERTED.PublicId
+            OUTPUT INSERTED.UsuarioId
             VALUES
             (
                 @KeycloakId,
@@ -430,101 +399,12 @@ public sealed class UserRepository : IUserRepository
             user.CreatedByUserId.HasValue
                 ? user.CreatedByUserId.Value
                 : DBNull.Value,
-            DbType.Guid);
+            DbType.Int32);
 
         var result = await command.ExecuteScalarAsync();
-        return (Guid)(result
+        return Convert.ToInt32(result
             ?? throw new InvalidOperationException(
                 "No fue posible obtener el identificador del usuario."));
-    }
-
-    private static User MapUser(DbDataReader reader)
-    {
-        var roleId = reader.GetInt32(
-            reader.GetOrdinal("RolId"));
-
-        return new User
-        {
-            Id = reader.GetInt32(
-                reader.GetOrdinal("UsuarioId")),
-
-            PublicId = reader.GetGuid(
-                reader.GetOrdinal("PublicId")),
-
-            FirstName = reader.GetString(
-                reader.GetOrdinal("Nombre")),
-
-            LastName = reader.GetString(
-                reader.GetOrdinal("ApellidoPaterno")),
-
-            MaternalLastName = reader.IsDBNull(
-                    reader.GetOrdinal("ApellidoMaterno"))
-                ? null
-                : reader.GetString(
-                    reader.GetOrdinal("ApellidoMaterno")),
-
-            Email = reader.GetString(
-                reader.GetOrdinal("Correo")),
-
-            Username = reader.GetString(
-                reader.GetOrdinal("NombreUsuario")),
-
-            FullName = reader.GetString(
-                reader.GetOrdinal("NombreCompleto")),
-
-            KeycloakId = reader.IsDBNull(
-                    reader.GetOrdinal("KeycloakId"))
-                ? null
-                : reader.GetGuid(
-                    reader.GetOrdinal("KeycloakId")),
-
-            RoleId = roleId,
-
-            Status = reader.GetString(
-                reader.GetOrdinal("Estado")),
-
-            CreatedAt = reader.GetDateTime(
-                reader.GetOrdinal("FechaCreacion")),
-
-            ModifiedAt =
-                reader.IsDBNull(
-                    reader.GetOrdinal("FechaModificacion"))
-                    ? null
-                    : reader.GetDateTime(
-                        reader.GetOrdinal("FechaModificacion")),
-
-            CreatedByUserId =
-                reader.IsDBNull(
-                    reader.GetOrdinal("UsuarioCreacionId"))
-                    ? null
-                    : reader.GetGuid(
-                        reader.GetOrdinal("UsuarioCreacionId")),
-
-            ModifiedByUserId =
-                reader.IsDBNull(
-                    reader.GetOrdinal("UsuarioModificacionId"))
-                    ? null
-                    : reader.GetGuid(
-                        reader.GetOrdinal("UsuarioModificacionId")),
-
-            Role = new Role
-            {
-                Id = roleId,
-
-                Name = reader.GetString(
-                    reader.GetOrdinal("RolNombre")),
-
-                Description =
-                    reader.IsDBNull(
-                        reader.GetOrdinal("RolDescripcion"))
-                        ? null
-                        : reader.GetString(
-                            reader.GetOrdinal("RolDescripcion")),
-
-                IsActive = reader.GetBoolean(
-                    reader.GetOrdinal("RolEstado"))
-            }
-        };
     }
 
     private static void AddParameter(
@@ -575,52 +455,6 @@ public sealed class UserRepository : IUserRepository
             await command.ExecuteScalarAsync()) > 0;
     }
 
-    public async Task<User?> GetByPublicIdAsync(Guid publicId)
-    {
-        await using var connection =
-            _connectionFactory.CreateConnection();
-
-        await using var command = connection.CreateCommand();
-
-        command.CommandText = """
-            SELECT
-                u.UsuarioId,
-                u.PublicId,
-                u.Nombre,
-                u.ApellidoPaterno,
-                u.ApellidoMaterno,
-                u.Correo,
-                u.NombreUsuario,
-                u.NombreCompleto,
-                u.KeycloakId,
-                u.RolId,
-                u.Estado,
-                u.FechaCreacion,
-                u.FechaModificacion,
-                u.UsuarioCreacionId,
-                u.UsuarioModificacionId,
-                r.Nombre AS RolNombre,
-                r.Descripcion AS RolDescripcion,
-                r.Estado AS RolEstado
-            FROM dbo.Usuario u
-            INNER JOIN dbo.Rol r
-                ON r.RolId = u.RolId
-            WHERE u.PublicId = @PublicId;
-            """;
-
-        AddParameter(
-            command,
-            "@PublicId",
-            publicId,
-            DbType.Guid);
-
-        await using var reader = await command.ExecuteReaderAsync();
-
-        return await reader.ReadAsync()
-            ? MapUser(reader)
-            : null;
-    }
-
     public async Task<IReadOnlyList<UserDeactivationData>>
         GetUsersForDeactivationAsync()
     {
@@ -637,7 +471,6 @@ public sealed class UserRepository : IUserRepository
         command.CommandText = """
             SELECT
                 u.UsuarioId,
-                u.PublicId,
                 u.KeycloakId,
                 u.Estado,
                 r.Nombre AS Rol,
@@ -659,8 +492,6 @@ public sealed class UserRepository : IUserRepository
                 new UserDeactivationData(
                     reader.GetInt32(
                         reader.GetOrdinal("UsuarioId")),
-                    reader.GetGuid(
-                        reader.GetOrdinal("PublicId")),
                     reader.IsDBNull(reader.GetOrdinal("KeycloakId"))
                         ? null
                         : reader.GetGuid(reader.GetOrdinal("KeycloakId")),
@@ -677,7 +508,7 @@ public sealed class UserRepository : IUserRepository
 
     public async Task<bool> DeactivateAsync(
         int userId,
-        Guid modifiedByUserId)
+        int modifiedByUserId)
     {
         await using var connection =
             _connectionFactory.CreateConnection();
@@ -711,7 +542,7 @@ public sealed class UserRepository : IUserRepository
             command,
             "@ModifiedByUserId",
             modifiedByUserId,
-            DbType.Guid);
+            DbType.Int32);
 
         AddParameter(
             command,
@@ -722,13 +553,13 @@ public sealed class UserRepository : IUserRepository
         return await command.ExecuteNonQueryAsync() == 1;
     }
 
-    public async Task<IReadOnlyList<Guid>> GetPendingKeycloakIdsAsync()
+    public async Task<IReadOnlyList<UsuarioPendiente>> GetPendingUsersAsync()
     {
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
 
         command.CommandText = """
-            SELECT KeycloakId
+            SELECT UsuarioId, KeycloakId
             FROM dbo.Usuario
             WHERE Estado = @PendingStatus
             AND KeycloakId IS NOT NULL;
@@ -736,27 +567,27 @@ public sealed class UserRepository : IUserRepository
 
         AddParameter(command, "@PendingStatus", UserStatuses.Pending, DbType.String, 20);
 
-        var ids = new List<Guid>();
+        var pendientes = new List<UsuarioPendiente>();
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
-            ids.Add(reader.GetGuid(0));
+            pendientes.Add(new UsuarioPendiente(reader.GetInt32(0), reader.GetGuid(1)));
         }
 
-        return ids;
+        return pendientes;
     }
 
-    public Task<bool> ActivatePendingAsync(Guid keycloakId) =>
-        UpdateOwnRecordAsync(keycloakId, onlyIfPending: true);
+    public Task<bool> ActivatePendingAsync(int userId) =>
+        UpdateOwnRecordAsync(userId, onlyIfPending: true);
 
-    public Task<bool> RegisterPasswordChangeAsync(Guid keycloakId) =>
-        UpdateOwnRecordAsync(keycloakId, onlyIfPending: false);
+    public Task<bool> RegisterPasswordChangeAsync(int userId) =>
+        UpdateOwnRecordAsync(userId, onlyIfPending: false);
 
     /// <summary>
-    /// Bitácora de un cambio hecho por el propio usuario: autor = su <c>sub</c>; «Pendiente» pasa a «Activo».
+    /// Bitácora de un cambio hecho por el propio usuario: autor = su propio Id; «Pendiente» pasa a «Activo».
     /// Con <paramref name="onlyIfPending"/> solo toca a los usuarios que siguen pendientes.
     /// </summary>
-    private async Task<bool> UpdateOwnRecordAsync(Guid keycloakId, bool onlyIfPending)
+    private async Task<bool> UpdateOwnRecordAsync(int userId, bool onlyIfPending)
     {
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
@@ -765,9 +596,9 @@ public sealed class UserRepository : IUserRepository
             UPDATE dbo.Usuario
             SET
                 Estado = CASE WHEN Estado = @PendingStatus THEN @ActiveStatus ELSE Estado END,
-                UsuarioModificacionId = @KeycloakId,
+                UsuarioModificacionId = @UserId,
                 FechaModificacion = SYSDATETIME()
-            WHERE KeycloakId = @KeycloakId
+            WHERE UsuarioId = @UserId
             AND Estado <> @InactiveStatus
             AND (@OnlyIfPending = 0 OR Estado = @PendingStatus);
             """;
@@ -775,7 +606,7 @@ public sealed class UserRepository : IUserRepository
         AddParameter(command, "@PendingStatus", UserStatuses.Pending, DbType.String, 20);
         AddParameter(command, "@ActiveStatus", UserStatuses.Active, DbType.String, 20);
         AddParameter(command, "@InactiveStatus", UserStatuses.Inactive, DbType.String, 20);
-        AddParameter(command, "@KeycloakId", keycloakId, DbType.Guid);
+        AddParameter(command, "@UserId", userId, DbType.Int32);
         AddParameter(command, "@OnlyIfPending", onlyIfPending, DbType.Boolean);
 
         return await command.ExecuteNonQueryAsync() == 1;

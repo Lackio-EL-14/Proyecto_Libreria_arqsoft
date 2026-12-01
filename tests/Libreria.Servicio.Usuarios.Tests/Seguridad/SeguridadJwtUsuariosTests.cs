@@ -33,7 +33,9 @@ public sealed class SeguridadJwtUsuariosTests : IClassFixture<SeguridadJwtUsuari
         { "vencido", TokensDePrueba.Vencido() },
         { "audiencia equivocada", TokensDePrueba.AudienciaEquivocada() },
         { "emisor equivocado", TokensDePrueba.EmisorEquivocado() },
-        { "sin sub", TokensDePrueba.Crear(Guid.Empty, "anonimo", ["Administrador"]) }
+        { "sin usuario_id", TokensDePrueba.Crear(TokensDePrueba.SubAdmin, "admin", ["Administrador"]) },
+        { "usuario_id cero", TokensDePrueba.Crear(TokensDePrueba.SubAdmin, "admin", ["Administrador"], usuarioId: 0) },
+        { "usuario_id GUID", TokensDePrueba.Crear(TokensDePrueba.SubAdmin, "admin", ["Administrador"], usuarioId: TokensDePrueba.SubAdmin.ToString()) }
     };
 
     [Theory]
@@ -57,7 +59,7 @@ public sealed class SeguridadJwtUsuariosTests : IClassFixture<SeguridadJwtUsuari
     [InlineData("GET", "api/usuarios")]
     [InlineData("GET", "api/usuarios/roles")]
     [InlineData("POST", "api/usuarios")]
-    [InlineData("DELETE", "api/usuarios/a0000000-0000-0000-0000-000000000001")]
+    [InlineData("DELETE", "api/usuarios/1")]
     public async Task Vendedor_EnEndpointsDeAdministrador_403(string metodo, string ruta)
     {
         using var respuesta = await EnviarAsync(new HttpMethod(metodo), ruta, TokensDePrueba.Vendedor(),
@@ -69,7 +71,7 @@ public sealed class SeguridadJwtUsuariosTests : IClassFixture<SeguridadJwtUsuari
     [Fact]
     public async Task Vendedor_ConsultaSuSesionActiva_200()
     {
-        using var respuesta = await EnviarAsync(HttpMethod.Get, $"api/usuarios/{TokensDePrueba.SubVendedor}/sesion-activa", TokensDePrueba.Vendedor());
+        using var respuesta = await EnviarAsync(HttpMethod.Get, $"api/usuarios/{TokensDePrueba.UsuarioIdVendedor}/sesion-activa", TokensDePrueba.Vendedor());
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
     }
@@ -86,7 +88,7 @@ public sealed class SeguridadJwtUsuariosTests : IClassFixture<SeguridadJwtUsuari
             Content = JsonContent.Create(new { currentPassword = "Vendedor#2026x", newPassword = "Nueva#2026xy", confirmation = "Nueva#2026xy" })
         };
         solicitud.Headers.Authorization = TokensDePrueba.Bearer(TokensDePrueba.Vendedor());
-        solicitud.Headers.Add("X-Usuario-Id", TokensDePrueba.SubAdmin.ToString());
+        solicitud.Headers.Add("X-Usuario-Id", TokensDePrueba.UsuarioIdAdmin.ToString());
         solicitud.Headers.Add("X-Usuario-Nombre", "admin");
 
         using var respuesta = await _http.SendAsync(solicitud);

@@ -28,12 +28,13 @@ public sealed class GetUserNamesUseCase : IGetUserNamesUseCase
         return _userRepository
             .GetFullNamesByIdsAsync(ids);
     }
+
     public Task<IReadOnlyDictionary<Guid, string>> ExecuteAsync(
-        IEnumerable<Guid> publicIds)
+        IEnumerable<Guid> keycloakIds)
     {
-        ArgumentNullException.ThrowIfNull(publicIds);
+        ArgumentNullException.ThrowIfNull(keycloakIds);
 
         return _userRepository.GetFullNamesByKeycloakIdsAsync(
-            publicIds.Where(id => id != Guid.Empty).Distinct().ToArray());
+            keycloakIds.Where(id => id != Guid.Empty).Distinct().ToArray());
     }
 }

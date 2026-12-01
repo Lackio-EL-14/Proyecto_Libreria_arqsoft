@@ -22,22 +22,26 @@ public static class TokensDePrueba
     public static readonly Guid SubAdmin = Guid.Parse("a0000000-0000-0000-0000-000000000001");
     public static readonly Guid SubVendedor = Guid.Parse("a0000000-0000-0000-0000-000000000002");
 
+    /// <summary>Ids puros de la semilla (claim usuario_id, US-172).</summary>
+    public const int UsuarioIdAdmin = 1;
+    public const int UsuarioIdVendedor = 2;
+
     private static readonly RsaSecurityKey Clave = NuevaClave("clave-del-realm-de-prueba");
     private static readonly RsaSecurityKey ClaveAjena = NuevaClave("clave-ajena");
 
-    public static string Admin() => Crear(SubAdmin, "admin", ["Administrador"]);
+    public static string Admin() => Crear(SubAdmin, "admin", ["Administrador"], usuarioId: UsuarioIdAdmin);
 
-    public static string Vendedor() => Crear(SubVendedor, "vendedor", ["Vendedor"]);
+    public static string Vendedor() => Crear(SubVendedor, "vendedor", ["Vendedor"], usuarioId: UsuarioIdVendedor);
 
     public static string Vencido() =>
-        Crear(SubAdmin, "admin", ["Administrador"], emitido: DateTime.UtcNow.AddHours(-2), vence: DateTime.UtcNow.AddMinutes(-5));
+        Crear(SubAdmin, "admin", ["Administrador"], usuarioId: UsuarioIdAdmin, emitido: DateTime.UtcNow.AddHours(-2), vence: DateTime.UtcNow.AddMinutes(-5));
 
-    public static string AudienciaEquivocada() => Crear(SubAdmin, "admin", ["Administrador"], audiencia: "otra-api");
+    public static string AudienciaEquivocada() => Crear(SubAdmin, "admin", ["Administrador"], usuarioId: UsuarioIdAdmin, audiencia: "otra-api");
 
     public static string EmisorEquivocado() =>
-        Crear(SubAdmin, "admin", ["Administrador"], emisor: "http://localhost:8080/realms/master");
+        Crear(SubAdmin, "admin", ["Administrador"], usuarioId: UsuarioIdAdmin, emisor: "http://localhost:8080/realms/master");
 
-    public static string FirmadoConOtraClave() => Crear(SubAdmin, "admin", ["Administrador"], clave: ClaveAjena);
+    public static string FirmadoConOtraClave() => Crear(SubAdmin, "admin", ["Administrador"], usuarioId: UsuarioIdAdmin, clave: ClaveAjena);
 
     /// <summary>Token válido de Administrador con un carácter de la firma cambiado.</summary>
     public static string FirmaAlterada()
@@ -57,7 +61,8 @@ public static class TokensDePrueba
         string emisor = Emisor,
         DateTime? emitido = null,
         DateTime? vence = null,
-        RsaSecurityKey? clave = null)
+        RsaSecurityKey? clave = null,
+        object? usuarioId = null)
     {
         var ahora = emitido ?? DateTime.UtcNow;
         var claims = new Dictionary<string, object>
@@ -67,6 +72,12 @@ public static class TokensDePrueba
             ["name"] = usuario,
             ["roles"] = roles
         };
+        if (usuarioId is not null)
+        {
+            // Keycloak lo emite como número JSON (mapper con jsonType int).
+            claims["usuario_id"] = usuarioId;
+        }
+
         if (audiencia is not null)
         {
             claims["aud"] = audiencia;
