@@ -1,6 +1,7 @@
 using Libreria.Servicio.Ventas.Application.Ports.Secondary;
 using Libreria.Servicio.Ventas.Controllers.Comun;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
+using Libreria.Servicio.Ventas.Infrastructure.Mensajeria;
 using Libreria.Servicio.Ventas.Infrastructure.Seguridad;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -37,9 +38,19 @@ conexiones.Configurar(cadenaVentas);
 builder.Services.AddSingleton(conexiones);
 builder.Services.AddScoped<IDbConnectionFactory, SqlConnectionFactory>();
 
-// 4. Usuario actual de la bitácora: en HTTP sale del claim usuario_id del JWT.
+// 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
+//    de evento se registra como IManejadorEvento (US-150).
+builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: "ventas.queue");
+
+// 5. Usuario actual de la bitácora: en HTTP sale del claim usuario_id del JWT; dentro de la saga,
+//    del usuarioId del evento (quien inició la operación).
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<IUsuarioActual, UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeMensaje>();
+builder.Services.AddScoped<IUsuarioActual>(sp =>
+    sp.GetRequiredService<ContextoMensaje>().HayMensaje
+        ? sp.GetRequiredService<UsuarioActualDesdeMensaje>()
+        : sp.GetRequiredService<UsuarioActualDesdeToken>());
 
 // Detrás del gateway: YARP envía X-Forwarded-*; así el Location de las respuestas apunta al gateway.
 builder.Services.Configure<ForwardedHeadersOptions>(opciones =>
