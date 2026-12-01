@@ -2,7 +2,7 @@
 
 > Para cualquier asistente de código (Claude, Copilot, Gemini, Codex, Cursor…) que trabaje en este repositorio durante el sprint final. Pégalo o referencialo al empezar cada sesión.
 > Sprint: 1.ª Instancia (Microservicios + Sagas). Historias US-141 a US-176. Congelamiento: lunes 07/12/2026. Defensa: martes 08/12/2026.
-> **Fuente de verdad:** `docs/planning_sagas.md` (versión 3: historias, dueños, contratos, Ids semilla y cronograma). Contratos: `docs/contratos/`. Datos semilla: `docs/contratos/datos-semilla.md`.
+> **Fuente de verdad:** `docs/planning_sagas.md` (versión 3: historias, dueños, contratos, Ids semilla y cronograma). Contratos: `docs/contratos/` (saga: `eventos.md`; REST y JSON: `rest-por-servicio.md`; bitácora: `usuario-actual.md`; Keycloak y `usuario_id`: `keycloak.md`). Datos semilla: `docs/contratos/datos-semilla.md`.
 > Si algo de este archivo choca con el planning o con los contratos, mandan ellos. Este archivo y el `CLAUDE.md` local de Edson dicen lo mismo.
 
 ## 1. Cómo trabajar (obligatorio para el agente)

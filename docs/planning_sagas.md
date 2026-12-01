@@ -148,7 +148,7 @@ Colas durables; mensajes persistentes; confirmación manual; *prefetch* 10; tras
 
 ### 3.3 Forma de los mensajes (JSON)
 
-Campos comunes en **todos** los eventos:
+Contrato completo, con ejemplos JSON (nombres en **camelCase**, como el REST) y diagramas: `docs/contratos/eventos.md`. Campos comunes en **todos** los eventos:
 
 | Campo | Tipo | Para qué |
 |---|---|---|
@@ -257,24 +257,24 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 > Orden: US-141 → US-142 → US-143 → US-172 (todas en `develop` el miércoles 2) → US-144 → US-145 → US-146.
 
 ### US-141 – Infraestructura: RabbitMQ, Mongo replica set y BD de Ventas 🔴 · miércoles 2 (mañana)
-- [ ] `docker-compose.yml`: `rabbitmq` (`rabbitmq:3-management` con versión fija, usuario y contraseña por `.env`, volumen, *healthcheck*) y `ventas-db` (SQL Server 2022, puerto 1435, tarea `ventas-db-init` como las otras BD SQL Server).
-- [ ] `productos-db` con `--replSet rs0` y una tarea idempotente que ejecute `rs.initiate()` con el miembro `localhost:27017` (para que los MS del host lo resuelvan). Verificar que la siembra por `docker-entrypoint-initdb.d` siga funcionando; si no, la siembra pasa a esa tarea. Cadena con `replicaSet=rs0` (o `directConnection=true`). Productos sigue funcionando igual.
-- [ ] `.env.example` con las variables nuevas (sin valores); `README`: levantar todo desde cero y abrir la consola de RabbitMQ.
-- [ ] `run-all.ps1` preparado para 8 procesos (Ventas y Reportes se suman cuando existan sus proyectos, en US-142).
+- [x] `docker-compose.yml`: `rabbitmq` (`rabbitmq:3-management` con versión fija, usuario y contraseña por `.env`, volumen, *healthcheck*) y `ventas-db` (SQL Server 2022, puerto 1435, tarea `ventas-db-init` como las otras BD SQL Server).
+- [x] `productos-db` con `--replSet rs0` y una tarea idempotente que ejecute `rs.initiate()` con el miembro `localhost:27017` (para que los MS del host lo resuelvan). Verificar que la siembra por `docker-entrypoint-initdb.d` siga funcionando; si no, la siembra pasa a esa tarea. Cadena con `replicaSet=rs0` (o `directConnection=true`). Productos sigue funcionando igual.
+- [x] `.env.example` con las variables nuevas (sin valores); `README`: levantar todo desde cero y abrir la consola de RabbitMQ.
+- [x] `run-all.ps1` preparado para 8 procesos (Ventas y Reportes se suman cuando existan sus proyectos, en US-142).
 
 ### US-142 – Esqueletos de Ventas y Reportes, gateway y Front común 🔴 · miércoles 2
-- [ ] `Libreria.Servicio.Ventas` (5105) **nuevo**, Hexagonal y compilando: `Domain/Result.cs` (copia del de `develop` + `TipoError.NoDisponible` → 503), `Infrastructure/Seguridad/` (JWT de Keycloak, usuario actual desde `usuario_id`), `ConnectionStringSingleton`, `ManejadorExcepciones`, `GET /salud`, proyecto de pruebas. **Sin código de la rama de conservación** (lo trae Cesar en US-148).
-- [ ] `Libreria.Servicio.Reportes` (5106) **nuevo**, Clean: `Domain/Result.cs`, JWT, `ManejadorExcepciones`, `GET /salud`, proyecto de pruebas. **Sin código de `v3-sba`** (lo trae Mauricio en US-161).
-- [ ] `db/ventas/`: esquema base según la sección 3 (`Venta` con `SolicitudId` único y estados de 3.1, `DetalleVenta` como tabla muchos a muchos Venta–Producto, `HistorialEstadoVenta`, `Outbox`, `MensajesProcesados`), sin `PublicId`, auditoría `int`, y semilla con Ids fijos (3.7). Cesar ajusta columnas en US-148.
-- [ ] Gateway: rutas `/api/ventas` y `/api/reportes`; actualizar las pruebas que hoy fijan 7 rutas y 4 clusters y esperan 404 en `/api/reportes`.
-- [ ] Front común: `IVentasApi` e `IReportesApi` con sus adaptadores (estilo de los 4 existentes, contra los contratos de 3.5), menú de Ventas y Reportes; `ConfirmModalModel` con `CampoIdentificador = "id"` por defecto (Clientes y Proveedores declaran `"publicId"` hasta US-173 y US-174); `ClaimsKeycloak.ObtenerUsuarioId()` (claim `usuario_id`); `ApiClientBase` con POST que devuelve el cuerpo (202) y GET de archivos (PDF). `UrlProtector` pasa a US-172: hoy solo lo usa `Pages/Usuarios`.
-- [ ] `LibreriaSystem.slnx` y `run-all.ps1` con los 2 proyectos nuevos y sus pruebas. Todo compila y arranca; PR a `develop` el miércoles 2. **Desbloquea a todos.**
+- [x] `Libreria.Servicio.Ventas` (5105) **nuevo**, Hexagonal y compilando: `Domain/Result.cs` (copia del de `develop` + `TipoError.NoDisponible` → 503), `Infrastructure/Seguridad/` (JWT de Keycloak, usuario actual desde `usuario_id`), `ConnectionStringSingleton`, `ManejadorExcepciones`, `GET /salud`, proyecto de pruebas. **Sin código de la rama de conservación** (lo trae Cesar en US-148).
+- [x] `Libreria.Servicio.Reportes` (5106) **nuevo**, Clean: `Domain/Result.cs`, JWT, `ManejadorExcepciones`, `GET /salud`, proyecto de pruebas. **Sin código de `v3-sba`** (lo trae Mauricio en US-161).
+- [x] `db/ventas/`: esquema base según la sección 3 (`Venta` con `SolicitudId` único y estados de 3.1, `DetalleVenta` como tabla muchos a muchos Venta–Producto, `HistorialEstadoVenta`, `Outbox`, `MensajesProcesados`), sin `PublicId`, auditoría `int`, y semilla con Ids fijos (3.7). Cesar ajusta columnas en US-148.
+- [x] Gateway: rutas `/api/ventas` y `/api/reportes`; actualizar las pruebas que hoy fijan 7 rutas y 4 clusters y esperan 404 en `/api/reportes`.
+- [x] Front común: `IVentasApi` e `IReportesApi` con sus adaptadores (estilo de los 4 existentes, contra los contratos de 3.5), menú de Ventas y Reportes; `ConfirmModalModel` con `CampoIdentificador = "id"` por defecto (Clientes y Proveedores declaran `"publicId"` hasta US-173 y US-174); `ClaimsKeycloak.ObtenerUsuarioId()` (claim `usuario_id`); `ApiClientBase` con POST que devuelve el cuerpo (202) y GET de archivos (PDF). `UrlProtector` pasa a US-172: hoy solo lo usa `Pages/Usuarios`.
+- [x] `LibreriaSystem.slnx` y `run-all.ps1` con los 2 proyectos nuevos y sus pruebas. Todo compila y arranca; PR a `develop` el miércoles 2. **Desbloquea a todos.**
 
 ### US-143 – Contratos y documentación del sprint 🔴 · miércoles 2
-- [ ] `docs/contratos/eventos.md` (sección 3 completa, con diagramas de secuencia del flujo feliz, del rechazo y de la anulación).
-- [ ] Contratos REST de Ventas, Productos (nuevos endpoints) y Reportes con ejemplos JSON; endpoints del Front para comprobante y estado (3.5).
-- [ ] `docs/contratos/datos-semilla.md` con la tabla de Ids fijos (3.7), sin GUID, incluyendo el `usuario_id` de `admin` y `vendedor`; actualizar `keycloak.md`, `usuario-actual.md`, `urls-y-rutas.md`, `front.md` (nombres reales `I*Api`), `rest-por-servicio.md` y `README` (sin `PublicId`).
-- [ ] Versionar `docs/planning_sagas.md` y `docs/CONTEXTO_AGENTES_SPRINT_FINAL.md` (si no se versionaron antes en un PR de documentación).
+- [x] `docs/contratos/eventos.md` (sección 3 completa, con diagramas de secuencia del flujo feliz, del rechazo y de la anulación).
+- [x] Contratos REST de Ventas, Productos (nuevos endpoints) y Reportes con ejemplos JSON; endpoints del Front para comprobante y estado (3.5).
+- [x] `docs/contratos/datos-semilla.md` con la tabla de Ids fijos (3.7), sin GUID, incluyendo el `usuario_id` de `admin` y `vendedor`; actualizar `keycloak.md`, `usuario-actual.md`, `urls-y-rutas.md`, `front.md` (nombres reales `I*Api`), `rest-por-servicio.md` y `README` (sin `PublicId`).
+- [x] Versionar `docs/planning_sagas.md` y `docs/CONTEXTO_AGENTES_SPRINT_FINAL.md` (si no se versionaron antes en un PR de documentación).
 
 ### US-144 – Mensajería con RabbitMQ y patrón Strategy · jueves 3 (mañana) · Strategy 5 pts
 - [ ] Puerto `IEventPublisher` en `Application` y adaptador `RabbitMqEventPublisher` en `Infrastructure/Mensajeria` (exchange `saga.exchange`, mensajes persistentes, *publisher confirms*).

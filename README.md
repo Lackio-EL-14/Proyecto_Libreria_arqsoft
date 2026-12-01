@@ -82,7 +82,7 @@ docker compose logs keycloak-configurar
 ```
 
 1. `keycloak` arranca en modo desarrollo e importa `keycloak/realm-libreria.json` (roles, los 4 clientes, audiencia `libreria-api`, claim `roles`, política de contraseñas, español, token de 60 minutos). La importación ocurre **solo si el realm no existe**; si cambia el JSON, hay que borrar el volumen (`docker compose down -v`).
-2. `keycloak-configurar` corre una vez `keycloak/configurar.sh`: asigna los secretos de los clientes y crea `admin` y `vendedor` con los GUID de `docs/contratos/datos-semilla.md`, con sus contraseñas de `.env`. Es idempotente. Para repetirlo, por ejemplo después de cambiar una contraseña en `.env`:
+2. `keycloak-configurar` corre una vez `keycloak/configurar.sh`: asigna los secretos de los clientes y crea `admin` y `vendedor` (con su `usuario_id` 1 y 2 de `docs/contratos/datos-semilla.md` desde US-172), con sus contraseñas de `.env`. Es idempotente. Para repetirlo, por ejemplo después de cambiar una contraseña en `.env`:
 
 ```powershell
 docker compose run --rm keycloak-configurar
@@ -112,7 +112,7 @@ dotnet user-secrets set "Keycloak:ClientSecret" "<KEYCLOAK_FRONT_CLIENT_SECRET>"
 
 Usuarios de desarrollo: `admin` y `vendedor`, con las contraseñas de `KEYCLOAK_*_SEMILLA_PASSWORD` de su `.env`.
 
-**Todas las API exigen token (US-126):** el gateway y los 4 MS validan el JWT de Keycloak (firma RS256, emisor, audiencia `libreria-api`, vencimiento) y aplican los roles. Sin token responden 401, y con un rol insuficiente, 403. Para probar en Swagger (`http://localhost:510x/swagger`), use el botón «Authorize» con un token de `libreria-pruebas` (`keycloak.md` §5). Ese cliente está apagado por defecto: ponga `KEYCLOAK_HABILITAR_CLIENTE_PRUEBAS=true` en `.env`, ejecute `docker compose run --rm keycloak-configurar` y vuelva a apagarlo al terminar. Evidencias: `docs/evidencias/US-126-seguridad-jwt.md`.
+**Todas las API exigen token (US-126):** el gateway y los 6 MS validan el JWT de Keycloak (firma RS256, emisor, audiencia `libreria-api`, vencimiento) y aplican los roles. Sin token responden 401, y con un rol insuficiente, 403. Para probar en Swagger (`http://localhost:510x/swagger`), use el botón «Authorize» con un token de `libreria-pruebas` (`keycloak.md` §5). Ese cliente está apagado por defecto: ponga `KEYCLOAK_HABILITAR_CLIENTE_PRUEBAS=true` en `.env`, ejecute `docker compose run --rm keycloak-configurar` y vuelva a apagarlo al terminar. Evidencias: `docs/evidencias/US-126-seguridad-jwt.md`.
 
 ## Variables para ejecutar .NET localmente
 
@@ -174,13 +174,16 @@ docker compose logs keycloak-configurar     # termina con «Listo: realm libreri
 ```powershell
 # Clientes: Universidad Mayor y María Fernanda Quispe Choque activos (1); Juan Carlos Pérez Rojas inactivo (0)
 # desde la semilla, por eso FechaModificacion y UsuarioModificacionId quedan en NULL.
-docker exec clientes-db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -t libreria_clientes -e "SELECT RazonSocial, Estado, FechaModificacion, UsuarioModificacionId FROM Cliente ORDER BY PublicId;" 2>/dev/null'
+docker exec clientes-db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 -t libreria_clientes -e "SELECT RazonSocial, Estado, FechaModificacion, UsuarioModificacionId FROM Cliente ORDER BY ClienteId;" 2>/dev/null'
 
 # Proveedores: los 3 de docs/contratos/datos-semilla.md, activos y con su contacto principal.
-docker exec proveedores-db sh -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d LibreriaProveedores -W -Q "SET NOCOUNT ON; SELECT p.Nit, p.RazonSocial, p.Estado, c.Nombre AS Contacto FROM dbo.Proveedor p JOIN dbo.ContactoProveedor c ON c.ProveedorId = p.ProveedorId AND c.EsPrincipal = 1 ORDER BY p.PublicId;"'
+docker exec proveedores-db sh -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d LibreriaProveedores -W -Q "SET NOCOUNT ON; SELECT p.Nit, p.RazonSocial, p.Estado, c.Nombre AS Contacto FROM dbo.Proveedor p JOIN dbo.ContactoProveedor c ON c.ProveedorId = p.ProveedorId AND c.EsPrincipal = 1 ORDER BY p.ProveedorId;"'
 
-# Usuarios: admin y vendedor «Activo», con KeycloakId a0000000-…-0001 y …-0002.
-docker exec usuarios-db sh -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d LibreriaUsuarios -W -Q "SET NOCOUNT ON; SELECT NombreUsuario, Estado, KeycloakId FROM dbo.Usuario ORDER BY NombreUsuario;"'
+# Usuarios: admin (Id 1) y vendedor (Id 2) «Activo»: es el Id que guarda toda la bitácora.
+docker exec usuarios-db sh -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d LibreriaUsuarios -W -Q "SET NOCOUNT ON; SELECT UsuarioId, NombreUsuario, Estado FROM dbo.Usuario ORDER BY UsuarioId;"'
+
+# Ventas: 1 y 2 Completadas, 3 Anulada; creadas por el usuario 2 (vendedor) o 1 (admin).
+docker exec ventas-db sh -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d LibreriaVentas -W -Q "SET NOCOUNT ON; SELECT VentaId, ClienteId, Estado, Total, UsuarioCreacionId, UsuarioAnulacionId FROM dbo.Venta ORDER BY VentaId;"'
 
 # Productos: 5 productos activos, 3 categorías y 3 marcas.
 docker exec productos-db mongosh --quiet libreria_productos --eval 'printjson({productos: db.productos.countDocuments(), activos: db.productos.countDocuments({estado: true}), categorias: db.categorias.countDocuments(), marcas: db.marcas.countDocuments()})'
