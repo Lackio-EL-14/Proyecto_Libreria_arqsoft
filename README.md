@@ -194,6 +194,14 @@ docker exec keycloak sh -c '/opt/keycloak/bin/kcadm.sh config credentials --conf
 
 Por último, iniciar sesión en `http://localhost:5000` con `admin` y con `vendedor`. Si el navegador guardó la sesión anterior, cerrarla o usar una ventana de incógnito.
 
+## Demostración de la saga
+
+Guion de escenarios (venta correcta, rechazo, anulación, duplicado, RabbitMQ caído, Productos caído, doble clic): [`docs/pruebas/saga_escenarios.md`](docs/pruebas/saga_escenarios.md). Para ver la saga de una venta en una pantalla (venta, historial, outbox, stock, movimientos y colas):
+
+```powershell
+./scripts/saga/estado-saga.ps1 -VentaId 1
+```
+
 ## Pruebas
 
 ```powershell
