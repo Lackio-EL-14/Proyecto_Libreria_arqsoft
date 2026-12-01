@@ -22,6 +22,9 @@ public sealed class VentasApiFactory : WebApplicationFactory<Program>
             "ConnectionStrings:VentasDb",
             "Server=127.0.0.1,1;Database=LibreriaVentasPruebas;TrustServerCertificate=True;");
 
+        // Las pruebas de la API no se conectan a RabbitMQ (las de mensajería tienen las suyas).
+        builder.UseSetting("RabbitMQ:ConsumidorHabilitado", "false");
+
         builder.ConfigureTestServices(servicios =>
         {
             servicios.UsarJwtDePrueba();

@@ -277,12 +277,12 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 - [x] Versionar `docs/planning_sagas.md` y `docs/CONTEXTO_AGENTES_SPRINT_FINAL.md` (si no se versionaron antes en un PR de documentación).
 
 ### US-144 – Mensajería con RabbitMQ y patrón Strategy · jueves 3 (mañana) · Strategy 5 pts
-- [ ] Puerto `IEventPublisher` en `Application` y adaptador `RabbitMqEventPublisher` en `Infrastructure/Mensajeria` (exchange `saga.exchange`, mensajes persistentes, *publisher confirms*).
-- [ ] `ConsumidorRabbitMq` (`BackgroundService`): declara su cola, *bindings* y `saga.dlq`; confirmación **manual** tras el commit; *prefetch* 10; reintento limitado (3) y envío a `saga.dlq`; un *scope* por mensaje; reconexión si RabbitMQ no está al arrancar.
-- [ ] **Strategy:** `IManejadorEvento` con `RoutingKey` y `ManejarAsync(...) → Task<Result>`; `DespachadorEventos` recibe todas las estrategias por DI y elige por *routing key*. Sin `switch` ni `if/else` por tipo de evento.
-- [ ] `UsuarioActualDesdeMensaje`: el usuario actual de cada *scope* sale de `UsuarioId`/`NombreUsuario` del evento.
-- [ ] Copiado en Ventas y Productos (sin biblioteca compartida). Cesar y Josue solo escriben **sus manejadores**.
-- [ ] Pruebas: el despachador elige la estrategia correcta; *routing key* desconocida → se registra y se descarta sin romper el consumidor.
+- [x] Puerto `IEventPublisher` en `Application` y adaptador `RabbitMqEventPublisher` en `Infrastructure/Mensajeria` (exchange `saga.exchange`, mensajes persistentes, *publisher confirms*).
+- [x] `ConsumidorRabbitMq` (`BackgroundService`): declara su cola, *bindings* y `saga.dlq`; confirmación **manual** tras el commit; *prefetch* 10; reintento limitado (3) y envío a `saga.dlq`; un *scope* por mensaje; reconexión si RabbitMQ no está al arrancar.
+- [x] **Strategy:** `IManejadorEvento` con `RoutingKey` y `ManejarAsync(...) → Task<Result>`; `DespachadorEventos` recibe todas las estrategias por DI y elige por *routing key*. Sin `switch` ni `if/else` por tipo de evento.
+- [x] `UsuarioActualDesdeMensaje`: el usuario actual de cada *scope* sale de `UsuarioId`/`NombreUsuario` del evento.
+- [x] Copiado en Ventas y Productos (sin biblioteca compartida). Cesar y Josue solo escriben **sus manejadores**.
+- [x] Pruebas: el despachador elige la estrategia correcta; *routing key* desconocida → se registra y se descarta sin romper el consumidor.
 
 ### US-145 – PLUS: patrón Outbox · jueves 3
 - [ ] Ventas (SQL Server): `IOutbox` guarda el evento con la misma conexión y transacción del cambio de la venta.
