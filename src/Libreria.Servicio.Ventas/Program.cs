@@ -38,6 +38,11 @@ conexiones.Configurar(cadenaVentas);
 builder.Services.AddSingleton(conexiones);
 builder.Services.AddScoped<IDbConnectionFactory, SqlConnectionFactory>();
 
+// Unidad de trabajo (US-145): venta, detalle, historial y el evento del Outbox en una sola conexión y
+// transacción. Los repositorios piden sus comandos a SesionSql.CrearComando().
+builder.Services.AddScoped<SesionSql>();
+builder.Services.AddScoped<IUnidadDeTrabajo, UnidadDeTrabajoSql>();
+
 // 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
 //    de evento se registra como IManejadorEvento (US-150).
 builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: "ventas.queue");

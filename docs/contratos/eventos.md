@@ -159,6 +159,8 @@ Cualquier otra combinación es una **transición inválida**: el manejador la re
 
 **Outbox (US-145).** Quien cambia su estado y debe avisar guarda el evento en `Outbox` (Ventas: tabla; Productos: colección `outbox`) **en la misma transacción** que el cambio. Ningún caso de uso publica directo en RabbitMQ. `PublicadorOutbox` (`BackgroundService`) publica los pendientes cada 2 s, en orden, con *publisher confirms*, y marca `FechaPublicacion`; si RabbitMQ no está, cuenta el intento y los eventos esperan en la tabla.
 
+Cómo se usa: el caso de uso envuelve el cambio en `IUnidadDeTrabajo.EjecutarAsync(...)` (commit solo si el `Result` es exitoso) y llama a `IOutbox.GuardarAsync(MensajeSalida.Crear(RoutingKeysSaga.X, new X(...)))`. Los repositorios escriben con la conexión y transacción compartidas (`SesionSql` en Ventas, `SesionMongo` en Productos). `IOutbox` fuera de una unidad de trabajo lanza. Los eventos de esta sección existen como *records* (`EventosSaga.cs`) en cada servicio.
+
 **Consumo (US-144).**
 - Un *scope* de DI por mensaje; `prefetch` 10; confirmación **manual** (`BasicAck`) **después** del commit.
 - **Strategy:** el `DespachadorEventos` elige el `IManejadorEvento` cuya `RoutingKey` coincide con la del mensaje. Prohibido `switch` o `if/else` por tipo de evento.

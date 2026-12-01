@@ -285,10 +285,10 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 - [x] Pruebas: el despachador elige la estrategia correcta; *routing key* desconocida → se registra y se descarta sin romper el consumidor.
 
 ### US-145 – PLUS: patrón Outbox · jueves 3
-- [ ] Ventas (SQL Server): `IOutbox` guarda el evento con la misma conexión y transacción del cambio de la venta.
-- [ ] Productos (MongoDB): colección `outbox` dentro de la misma sesión y transacción.
-- [ ] `PublicadorOutbox` (`BackgroundService`): publica en orden, marca `FechaPublicacion`, cuenta intentos, sobrevive a RabbitMQ caído.
-- [ ] Prueba: con RabbitMQ detenido, registrar una venta → queda «Pendiente» con su evento en el outbox; al levantar RabbitMQ, la saga termina sola.
+- [x] Ventas (SQL Server): `IOutbox` guarda el evento con la misma conexión y transacción del cambio de la venta.
+- [x] Productos (MongoDB): colección `outbox` dentro de la misma sesión y transacción.
+- [x] `PublicadorOutbox` (`BackgroundService`): publica en orden, marca `FechaPublicacion`, cuenta intentos, sobrevive a RabbitMQ caído.
+- [x] Prueba: con RabbitMQ detenido, registrar una venta → queda «Pendiente» con su evento en el outbox; al levantar RabbitMQ, la saga termina sola.
 
 ### US-146 – PLUS: idempotencia · jueves 3 (puede pasar al viernes 4 por la mañana)
 - [ ] `MensajesProcesados` en Ventas (tabla) y Productos (colección con índice único), en la misma transacción que el cambio.
