@@ -98,6 +98,7 @@ public sealed class MensajeriaRabbitMqTests : IAsyncLifetime
 
         builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: _cola);
         builder.Services.AddSingleton(_registro);
+        builder.Services.AgregarIdempotenciaEnMemoria();
         builder.Services.AddScoped<UsuarioActualDesdeMensaje>();
         builder.Services.AddScoped<IManejadorEvento>(sp =>
             new ManejadorDePrueba(_routingKey, sp.GetRequiredService<UsuarioActualDesdeMensaje>(), sp.GetRequiredService<RegistroDeManejo>()));

@@ -291,12 +291,12 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 - [x] Prueba: con RabbitMQ detenido, registrar una venta → queda «Pendiente» con su evento en el outbox; al levantar RabbitMQ, la saga termina sola.
 
 ### US-146 – PLUS: idempotencia · jueves 3 (puede pasar al viernes 4 por la mañana)
-- [ ] `MensajesProcesados` en Ventas (tabla) y Productos (colección con índice único), en la misma transacción que el cambio.
-- [ ] Prueba: publicar dos veces el mismo `venta.registrada` → el stock se descuenta una vez y sale un solo `stock.descontado`.
-- [ ] Verificar el `SolicitudId` del `POST api/ventas` (doble clic en «Guardar» → una sola venta).
+- [x] `MensajesProcesados` en Ventas (tabla) y Productos (colección con índice único), en la misma transacción que el cambio.
+- [x] Prueba: publicar dos veces el mismo `venta.registrada` → el stock se descuenta una vez y sale un solo `stock.descontado`.
+- [x] Verificar el `SolicitudId` del `POST api/ventas`: la BD lo garantiza (`UQ_Venta_SolicitudId`, probado); el caso de uso lo implementa Cesar en US-149 (ver `docs/avisos/US-146.md`) y el doble clic de punta a punta se prueba en US-147.
 
 ### US-147 – Saga de punta a punta y guion de demostración · viernes 4 (con Cesar y Josue)
-- [ ] Escenarios: venta correcta · stock insuficiente (rechazo) · anulación con restauración · mensaje duplicado · RabbitMQ caído (outbox) · Productos caído (el mensaje espera en la cola).
+- [ ] Escenarios: venta correcta · stock insuficiente (rechazo) · anulación con restauración · mensaje duplicado · RabbitMQ caído (outbox) · Productos caído (el mensaje espera en la cola) · doble clic en «Guardar» (mismo `SolicitudId` → una sola venta).
 - [ ] `docs/pruebas/saga_escenarios.md`: pasos, resultado esperado y qué mostrar en la consola de RabbitMQ, en cada BD, en `HistorialEstadoVenta` y en `movimientosStock`.
 
 ### US-166 – Bitácora de sagas y operaciones (verificación transversal) · sábado 5 · 10 pts

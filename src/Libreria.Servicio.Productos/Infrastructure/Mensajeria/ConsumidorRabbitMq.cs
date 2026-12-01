@@ -1,3 +1,4 @@
+using Libreria.Servicio.Productos.Application.Abstractions;
 using Libreria.Servicio.Productos.Application.Mensajeria;
 using Microsoft.Extensions.Options;
 using RabbitMQ.Client;
@@ -47,7 +48,7 @@ public sealed class ConsumidorRabbitMq : BackgroundService
         {
             try
             {
-                Iniciar();
+                await IniciarAsync(stoppingToken);
                 break;
             }
             catch (Exception excepcion) when (excepcion is not OperationCanceledException)
@@ -64,12 +65,16 @@ public sealed class ConsumidorRabbitMq : BackgroundService
         await EsperarAsync(Timeout.InfiniteTimeSpan, stoppingToken);
     }
 
-    private void Iniciar()
+    private async Task IniciarAsync(CancellationToken cancellationToken)
     {
         IReadOnlyCollection<string> routingKeys;
-        using (var scope = _scopes.CreateScope())
+        await using (var scope = _scopes.CreateAsyncScope())
         {
             routingKeys = scope.ServiceProvider.GetRequiredService<DespachadorEventos>().RoutingKeys;
+
+            // Idempotencia (US-146): índices de MensajesProcesados antes de consumir (en Mongo no se pueden
+            // crear dentro de la transacción del mensaje).
+            await scope.ServiceProvider.GetRequiredService<IMensajesProcesados>().PrepararAsync(cancellationToken);
         }
 
         var canal = _conexion.Obtener().CreateModel();

@@ -8,7 +8,7 @@ namespace Libreria.Servicio.Ventas.Infrastructure.Connection;
 /// Outbox piden sus comandos aquí, así comparten <b>una sola conexión y una sola transacción</b> (sin
 /// <c>TransactionScope</c>, que con dos conexiones abiertas se promovería a distribuida y en Linux falla).
 /// </summary>
-public sealed class SesionSql : IAsyncDisposable
+public sealed class SesionSql : IAsyncDisposable, IDisposable
 {
     private readonly IDbConnectionFactory _conexiones;
     private DbConnection? _conexion;
@@ -87,4 +87,13 @@ public sealed class SesionSql : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await CerrarAsync();
+
+    /// <summary>Liberación síncrona (un <i>scope</i> que no se libera con <c>await</c>). Sin commit, SQL Server revierte.</summary>
+    public void Dispose()
+    {
+        _transaccion?.Dispose();
+        _transaccion = null;
+        _conexion?.Dispose();
+        _conexion = null;
+    }
 }
