@@ -1,7 +1,7 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-    Levanta a la vez el Front, el gateway y los 4 microservicios (US-110).
+    Levanta a la vez el Front, el gateway y los 6 microservicios (US-110, US-141).
 
 .DESCRIPTION
     1. Compila la solución una sola vez.
@@ -12,8 +12,11 @@
 
     Las bases de datos se levantan aparte con `docker compose up -d` (ver README).
     La configuración sale del mismo `.env` que usa Docker Compose: las cadenas
-    ConnectionStrings__* (si faltan, se arman con las contraseñas de las bases) y el
-    secreto de Keycloak que necesita cada proceso. Nada se imprime en pantalla.
+    ConnectionStrings__* (si faltan, se arman con las contraseñas de las bases), las
+    credenciales de RabbitMQ y el secreto de Keycloak que necesita cada proceso.
+    Nada se imprime en pantalla.
+
+    Ventas y Reportes se arrancan solo si su proyecto ya existe en src/ (llegan en US-142).
 
 .PARAMETER SinCompilar
     No ejecuta `dotnet build` antes de arrancar (úsalo si acabas de compilar).
@@ -55,7 +58,15 @@ $cadenas = @{
     'ConnectionStrings__ProveedoresDb' = Get-Valor $entorno 'ConnectionStrings__ProveedoresDb' "Server=localhost,1433;Database=LibreriaProveedores;User Id=sa;Password=$($entorno['PROVEEDORES_DB_SA_PASSWORD']);TrustServerCertificate=True;"
     'ConnectionStrings__UsuariosDb'    = Get-Valor $entorno 'ConnectionStrings__UsuariosDb' "Server=localhost,1434;Database=LibreriaUsuarios;User Id=sa;Password=$($entorno['USUARIOS_DB_SA_PASSWORD']);TrustServerCertificate=True;"
     'ConnectionStrings__ClientesDb'    = Get-Valor $entorno 'ConnectionStrings__ClientesDb' "Server=localhost;Port=3308;Database=libreria_clientes;User ID=$($entorno['CLIENTES_DB_USUARIO']);Password=$($entorno['CLIENTES_DB_PASSWORD']);"
-    'ConnectionStrings__ProductosDb'   = Get-Valor $entorno 'ConnectionStrings__ProductosDb' 'mongodb://localhost:27017/libreria_productos'
+    'ConnectionStrings__ProductosDb'   = Get-Valor $entorno 'ConnectionStrings__ProductosDb' 'mongodb://localhost:27017/libreria_productos?replicaSet=rs0'
+    'ConnectionStrings__VentasDb'      = Get-Valor $entorno 'ConnectionStrings__VentasDb' "Server=localhost,1435;Database=LibreriaVentas;User Id=sa;Password=$($entorno['VENTAS_DB_SA_PASSWORD']);TrustServerCertificate=True;"
+}
+
+# Broker de las sagas (US-141): lo usan Ventas y Productos (sección RabbitMQ de appsettings).
+$rabbitMq = @{
+    'RabbitMQ__Host'     = 'localhost'
+    'RabbitMQ__User'     = $entorno['RABBITMQ_USUARIO']
+    'RabbitMQ__Password' = $entorno['RABBITMQ_PASSWORD']
 }
 
 $proyectos = @(
@@ -70,17 +81,26 @@ $proyectos = @(
     @{ Nombre = 'Clientes';  Proyecto = 'src/Libreria.Servicio.Clientes';  Url = 'http://localhost:5103/salud'
        Variables = @{ 'ConnectionStrings__ClientesDb' = $cadenas['ConnectionStrings__ClientesDb'] } }
     @{ Nombre = 'Productos'; Proyecto = 'src/Libreria.Servicio.Productos'; Url = 'http://localhost:5104/salud'
-       Variables = @{ 'ConnectionStrings__ProductosDb' = $cadenas['ConnectionStrings__ProductosDb'] } }
+       Variables = @{ 'ConnectionStrings__ProductosDb' = $cadenas['ConnectionStrings__ProductosDb'] } + $rabbitMq }
+    @{ Nombre = 'Ventas';    Proyecto = 'src/Libreria.Servicio.Ventas';    Url = 'http://localhost:5105/salud'
+       Variables = @{ 'ConnectionStrings__VentasDb' = $cadenas['ConnectionStrings__VentasDb'] } + $rabbitMq }
+    @{ Nombre = 'Reportes';  Proyecto = 'src/Libreria.Servicio.Reportes';  Url = 'http://localhost:5106/salud'
+       Variables = @{} }
     @{ Nombre = 'Gateway';   Proyecto = 'src/Libreria.Gateway';            Url = 'http://localhost:5080/salud'
        Variables = @{} }
     @{ Nombre = 'Front';     Proyecto = 'src/Libreria.Client';             Url = 'http://localhost:5000/'
        Variables = @{ 'Keycloak__ClientSecret' = $entorno['KEYCLOAK_FRONT_CLIENT_SECRET'] } }
 )
 
+# Ventas y Reportes vuelven en US-142: mientras su proyecto no exista, no se arrancan.
+$proyectos = @($proyectos | Where-Object { Test-Path (Join-Path $PSScriptRoot $_.Proyecto) })
+
+$usuarios = $proyectos | Where-Object { $_.Nombre -eq 'Usuarios' }
+
 # Variables opcionales que el MS Usuarios lee directamente (correo).
 foreach ($clave in 'BASE_URL', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM') {
     $valor = Get-Valor $entorno $clave $null
-    if ($valor) { $proyectos[1].Variables[$clave] = $valor }
+    if ($valor) { $usuarios.Variables[$clave] = $valor }
 }
 
 # Con un SMTP completo en .env, el alta de usuarios envía el correo de verdad (US-130).
@@ -89,7 +109,7 @@ $smtpCompleto = @('SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM
     ForEach-Object { Get-Valor $entorno $_ $null } |
     Where-Object { $_ -and $_ -notmatch 'ejemplo|tu_usuario_smtp|tu_password_smtp' })
 if ($smtpCompleto.Count -eq 5) {
-    $proyectos[1].Variables['EMAIL_DELIVERY_MODE'] = 'Smtp'
+    $usuarios.Variables['EMAIL_DELIVERY_MODE'] = 'Smtp'
     Write-Host 'Correo de Usuarios: modo SMTP (correo real).' -ForegroundColor Cyan
 } else {
     Write-Host 'Correo de Usuarios: SMTP incompleto en .env; los correos se guardan en src/Libreria.Servicio.Usuarios/bin/Development/mail.' -ForegroundColor Yellow
@@ -179,7 +199,7 @@ try {
         if (-not $esWindows) { Write-Host "Revisa los logs en $carpetaLogs" -ForegroundColor Yellow }
     }
     else {
-        Write-Host 'Los 6 proyectos están arriba. Front: http://localhost:5000' -ForegroundColor Green
+        Write-Host "Los $($proyectos.Count) proyectos están arriba. Front: http://localhost:5000" -ForegroundColor Green
     }
 
     Write-Host 'Presiona Ctrl+C para detener todo.' -ForegroundColor Cyan
