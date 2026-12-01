@@ -406,7 +406,7 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 ### US-162 – Reporte 1: comprobante de la venta · viernes 4 · 7 pts
 - [ ] PDF generado por Reportes (ya no la página HTML): datos generales, detalle, total y total en literal, fecha y hora de generación y usuario que generó.
 - [ ] **Bug del docente:** el vendedor aparece con **iniciales o acrónimo** (`VendedorIniciales` de `comprobante-datos`).
-- [ ] Se abre automáticamente por `/Ventas/Comprobante/{id}` del Front (Gabriel lo invoca en US-157; Mauricio lo implementa con `IReportesApi`).
+- [ ] Se abre automáticamente al completarse la venta: el PDF lo genera Reportes (Mauricio); la página `/Ventas/Comprobante/{id}` del Front, que lo pide con `IReportesApi` y lo devuelve con `File(...)`, es de Gabriel (US-157).
 
 ### US-163 – Reporte 2: lista ordenada (2 microservicios) · viernes 4 · 5 pts
 - [ ] Ventas por cliente en un rango de fechas (Ventas + Clientes), ordenadas por monto o por nombre, sin contar las anuladas ni rechazadas.
