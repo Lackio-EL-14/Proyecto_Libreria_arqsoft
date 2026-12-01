@@ -99,11 +99,75 @@ public sealed class ProcesadorMensajesTests
         Assert.Equal([1, 2], registro.Llamadas.Select(llamada => llamada.UsuarioId));
     }
 
+    [Fact]
+    public async Task Un_mensaje_duplicado_se_confirma_sin_volver_a_procesarse()
+    {
+        var (procesador, registro) = Crear();
+        var json = MensajesDePrueba.Json();
+
+        var primera = await procesador.ProcesarAsync(RoutingKey, MensajesDePrueba.Bytes(json), 0, CancellationToken.None);
+        var segunda = await procesador.ProcesarAsync(RoutingKey, MensajesDePrueba.Bytes(json), 0, CancellationToken.None);
+
+        Assert.Equal(DecisionMensaje.Confirmar, primera);
+        Assert.Equal(DecisionMensaje.Confirmar, segunda);
+        Assert.Single(registro.Llamadas);
+    }
+
+    [Fact]
+    public async Task Un_error_de_negocio_no_registra_el_mensaje_y_una_nueva_entrega_vuelve_a_procesarlo()
+    {
+        var (procesador, registro, almacen) = CrearConAlmacen();
+        registro.ErrorDeNegocio = "El producto no existe.";
+        var json = MensajesDePrueba.Json();
+
+        await procesador.ProcesarAsync(RoutingKey, MensajesDePrueba.Bytes(json), 0, CancellationToken.None);
+        Assert.Empty(almacen.Confirmados);
+
+        registro.ErrorDeNegocio = null;
+        await procesador.ProcesarAsync(RoutingKey, MensajesDePrueba.Bytes(json), 0, CancellationToken.None);
+
+        Assert.Equal(2, registro.Llamadas.Count);
+        Assert.Single(almacen.Confirmados);
+    }
+
+    [Fact]
+    public async Task Una_excepcion_no_registra_el_mensaje_para_que_el_reintento_lo_procese()
+    {
+        var (procesador, registro, almacen) = CrearConAlmacen();
+        registro.Lanzar = new InvalidOperationException("La base de datos no responde.");
+        var json = MensajesDePrueba.Json();
+
+        Assert.Equal(DecisionMensaje.Reintentar, await procesador.ProcesarAsync(RoutingKey, MensajesDePrueba.Bytes(json), 0, CancellationToken.None));
+        Assert.Empty(almacen.Confirmados);
+
+        registro.Lanzar = null;
+        Assert.Equal(DecisionMensaje.Confirmar, await procesador.ProcesarAsync(RoutingKey, MensajesDePrueba.Bytes(json), 1, CancellationToken.None));
+        Assert.Single(almacen.Confirmados);
+    }
+
+    [Fact]
+    public async Task Un_mensaje_invalido_o_sin_estrategia_no_se_registra()
+    {
+        var (procesador, _, almacen) = CrearConAlmacen();
+
+        await procesador.ProcesarAsync("venta.inventada", MensajesDePrueba.Bytes(MensajesDePrueba.Json()), 0, CancellationToken.None);
+        await procesador.ProcesarAsync(RoutingKey, MensajesDePrueba.Bytes("{ no es json"), 0, CancellationToken.None);
+
+        Assert.Empty(almacen.Confirmados);
+    }
+
     private static (ProcesadorMensajes Procesador, RegistroDeManejo Registro) Crear()
+    {
+        var (procesador, registro, _) = CrearConAlmacen();
+        return (procesador, registro);
+    }
+
+    private static (ProcesadorMensajes Procesador, RegistroDeManejo Registro, AlmacenIdempotenciaEnMemoria Almacen) CrearConAlmacen()
     {
         var registro = new RegistroDeManejo();
         var servicios = new ServiceCollection();
         servicios.AddSingleton(registro);
+        servicios.AgregarIdempotenciaEnMemoria();
         servicios.AddScoped<ContextoMensaje>();
         servicios.AddScoped<UsuarioActualDesdeMensaje>();
         servicios.AddScoped<DespachadorEventos>();
@@ -111,6 +175,9 @@ public sealed class ProcesadorMensajesTests
             new ManejadorDePrueba(RoutingKey, sp.GetRequiredService<UsuarioActualDesdeMensaje>(), sp.GetRequiredService<RegistroDeManejo>()));
 
         var proveedor = servicios.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
-        return (new ProcesadorMensajes(proveedor.GetRequiredService<IServiceScopeFactory>(), NullLogger<ProcesadorMensajes>.Instance), registro);
+        return (
+            new ProcesadorMensajes(proveedor.GetRequiredService<IServiceScopeFactory>(), NullLogger<ProcesadorMensajes>.Instance),
+            registro,
+            proveedor.GetRequiredService<AlmacenIdempotenciaEnMemoria>());
     }
 }

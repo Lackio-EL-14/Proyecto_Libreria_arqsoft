@@ -38,6 +38,9 @@ public static class MensajeriaExtensions
         services.AddScoped<IAlmacenOutbox, AlmacenOutboxSql>();
         services.AddScoped<ProcesadorOutbox>();
 
+        // Idempotencia (US-146): MessageId de cada mensaje consumido, en la misma transacción que su cambio.
+        services.AddScoped<IMensajesProcesados, MensajesProcesadosSql>();
+
         if (seccion.GetValue(nameof(OpcionesRabbitMq.ConsumidorHabilitado), true))
         {
             services.AddHostedService<ConsumidorRabbitMq>();

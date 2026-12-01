@@ -8,7 +8,7 @@ namespace Libreria.Servicio.Productos.Infrastructure.Transacciones;
 /// y así todo queda en <b>una sola transacción</b>: descontar o restaurar todas las líneas, los movimientos
 /// de stock, el evento y los mensajes procesados. Requiere el <i>replica set</i> <c>rs0</c> (US-141).
 /// </summary>
-public sealed class SesionMongo : IAsyncDisposable
+public sealed class SesionMongo : IAsyncDisposable, IDisposable
 {
     private readonly IMongoClient _cliente;
     private IClientSessionHandle? _sesion;
@@ -72,5 +72,21 @@ public sealed class SesionMongo : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await RevertirAsync();
+    }
+
+    /// <summary>Liberación síncrona (un <i>scope</i> que no se libera con <c>await</c>): aborta lo que haya quedado abierto.</summary>
+    public void Dispose()
+    {
+        try
+        {
+            if (_sesion is { IsInTransaction: true })
+            {
+                _sesion.AbortTransaction(CancellationToken.None);
+            }
+        }
+        finally
+        {
+            Cerrar();
+        }
     }
 }

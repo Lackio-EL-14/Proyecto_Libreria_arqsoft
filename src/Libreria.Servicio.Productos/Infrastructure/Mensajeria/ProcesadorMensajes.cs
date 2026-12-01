@@ -1,5 +1,7 @@
 using System.Text;
+using Libreria.Servicio.Productos.Application.Abstractions;
 using Libreria.Servicio.Productos.Application.Mensajeria;
+using Libreria.Servicio.Productos.Domain;
 
 namespace Libreria.Servicio.Productos.Infrastructure.Mensajeria;
 
@@ -20,6 +22,8 @@ public enum DecisionMensaje
 /// Decide qué pasa con cada mensaje recibido, sin depender de RabbitMQ (se prueba sin broker): crea un
 /// <i>scope</i> por mensaje, valida el sobre, deja el mensaje en <see cref="ContextoMensaje"/> (bitácora) y
 /// delega en el <see cref="DespachadorEventos"/> (Strategy). El mensaje viene de afuera: se trata como dato.
+/// <para><b>Idempotencia (US-146):</b> el <c>MessageId</c> se registra en <c>MensajesProcesados</c> dentro de la
+/// misma unidad de trabajo que el cambio de la estrategia; un duplicado se confirma sin procesarse otra vez.</para>
 /// </summary>
 public sealed class ProcesadorMensajes
 {
@@ -69,10 +73,36 @@ public sealed class ProcesadorMensajes
 
         try
         {
-            var resultado = await despachador.DespacharAsync(mensaje, cancellationToken);
+            var unidadDeTrabajo = scope.ServiceProvider.GetRequiredService<IUnidadDeTrabajo>();
+            var mensajesProcesados = scope.ServiceProvider.GetRequiredService<IMensajesProcesados>();
+            var duplicado = false;
+
+            // Una sola transacción: el MessageId, el cambio de la estrategia y su evento en el outbox. El caso
+            // de uso que llama la estrategia participa de esta misma transacción.
+            var resultado = await unidadDeTrabajo.EjecutarAsync(async ct =>
+            {
+                if (!await mensajesProcesados.RegistrarAsync(mensaje.MessageId, mensaje.RoutingKey, ct))
+                {
+                    duplicado = true;
+                    return Result.Error("El mensaje ya fue procesado.");
+                }
+
+                return await despachador.DespacharAsync(mensaje, ct);
+            }, cancellationToken);
+
+            if (duplicado)
+            {
+                _logger.LogInformation(
+                    "Mensaje {MessageId} ({RoutingKey}) duplicado: ya se había procesado, se confirma sin repetirlo.",
+                    mensaje.MessageId,
+                    routingKey);
+                return DecisionMensaje.Confirmar;
+            }
+
             if (resultado.IsError)
             {
-                // Error de negocio (transición inválida, venta inexistente): reintentar daría lo mismo.
+                // Error de negocio (transición inválida, venta inexistente): reintentar daría lo mismo. La unidad de
+                // trabajo hizo rollback, así que el MessageId no quedó registrado.
                 _logger.LogWarning(
                     "Mensaje {MessageId} ({RoutingKey}) de la venta {VentaId} procesado con error de negocio: {Motivo}",
                     mensaje.MessageId,
