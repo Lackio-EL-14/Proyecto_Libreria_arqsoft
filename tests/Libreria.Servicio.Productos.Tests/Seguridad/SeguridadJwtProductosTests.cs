@@ -92,6 +92,7 @@ public sealed class SeguridadJwtProductosTests : IClassFixture<SeguridadJwtProdu
             builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:ProductosDb", "mongodb://127.0.0.1:1/libreria_productos_pruebas");
             builder.UseSetting("RabbitMQ:ConsumidorHabilitado", "false");
+            builder.UseSetting("RabbitMQ:PublicadorOutboxHabilitado", "false");
             builder.ConfigureTestServices(servicios => servicios.UsarJwtDePrueba());
         }
     }

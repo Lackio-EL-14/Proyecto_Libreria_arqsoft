@@ -7,8 +7,8 @@ namespace Libreria.Servicio.Productos.Infrastructure.Mensajeria;
 public static class MensajeriaExtensions
 {
     /// <summary>
-    /// Publicador (Singleton), despachador Strategy y contexto del mensaje (Scoped) y consumidor
-    /// (<c>BackgroundService</c>). Los manejadores los registra cada caso con
+    /// Publicador (Singleton), despachador Strategy, contexto del mensaje y Outbox (Scoped), consumidor y
+    /// publicador del Outbox (<c>BackgroundService</c>). Los manejadores los registra cada caso con
     /// <c>services.AddScoped&lt;IManejadorEvento, MiManejador&gt;()</c>.
     /// </summary>
     public static IServiceCollection AddMensajeriaSaga(
@@ -32,9 +32,20 @@ public static class MensajeriaExtensions
         services.AddScoped<DespachadorEventos>();
         services.AddSingleton<ProcesadorMensajes>();
 
+        // Outbox (US-145): el caso de uso guarda el evento en su transacción de Mongo (necesita SesionMongo,
+        // registrada con AddUnidadDeTrabajoMongo) y el PublicadorOutbox lo publica cada 2 s.
+        services.AddScoped<IOutbox, OutboxMongo>();
+        services.AddScoped<IAlmacenOutbox, AlmacenOutboxMongo>();
+        services.AddScoped<ProcesadorOutbox>();
+
         if (seccion.GetValue(nameof(OpcionesRabbitMq.ConsumidorHabilitado), true))
         {
             services.AddHostedService<ConsumidorRabbitMq>();
+        }
+
+        if (seccion.GetValue(nameof(OpcionesRabbitMq.PublicadorOutboxHabilitado), true))
+        {
+            services.AddHostedService<PublicadorOutbox>();
         }
 
         return services;

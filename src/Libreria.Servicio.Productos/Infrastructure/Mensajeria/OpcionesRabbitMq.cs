@@ -31,6 +31,9 @@ public sealed class OpcionesRabbitMq
     /// <summary>En las pruebas de la API se apaga para no intentar conectarse a RabbitMQ.</summary>
     public bool ConsumidorHabilitado { get; set; } = true;
 
+    /// <summary>El <c>PublicadorOutbox</c> (US-145); en las pruebas de la API se apaga.</summary>
+    public bool PublicadorOutboxHabilitado { get; set; } = true;
+
     /// <summary>Espera entre intentos de conexión cuando RabbitMQ no está disponible.</summary>
     public int SegundosEntreReconexiones { get; set; } = 5;
 }

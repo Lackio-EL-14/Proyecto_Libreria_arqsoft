@@ -2,6 +2,7 @@ using Libreria.Servicio.Productos.Application.Abstractions;
 using Libreria.Servicio.Productos.Infrastructure.Seguridad;
 using Libreria.Servicio.Productos.Infrastructure.Mongo;
 using Libreria.Servicio.Productos.Infrastructure.Mensajeria;
+using Libreria.Servicio.Productos.Infrastructure.Transacciones;
 using MongoDB.Driver;
 using Libreria.Servicio.Productos.Application.Factories;
 using Libreria.Servicio.Productos.Domain.Entities;
@@ -127,6 +128,10 @@ builder.Services.AddScoped<IUsuarioActual, UsuarioActualDesdeToken>();
 // Saga (US-144): publicador, consumidor de productos.queue y despachador Strategy. Cada manejador
 // de evento se registra como IManejadorEvento (US-154).
 builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: "productos.queue");
+
+// Unidad de trabajo (US-145): descontar o restaurar todas las líneas, movimientosStock y el evento del
+// Outbox en una sola transacción de Mongo (los repositorios usan SesionMongo.Sesion).
+builder.Services.AddUnidadDeTrabajoMongo();
 
 var app = builder.Build();
 

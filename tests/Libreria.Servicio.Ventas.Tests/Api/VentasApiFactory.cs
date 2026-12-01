@@ -24,6 +24,7 @@ public sealed class VentasApiFactory : WebApplicationFactory<Program>
 
         // Las pruebas de la API no se conectan a RabbitMQ (las de mensajería tienen las suyas).
         builder.UseSetting("RabbitMQ:ConsumidorHabilitado", "false");
+        builder.UseSetting("RabbitMQ:PublicadorOutboxHabilitado", "false");
 
         builder.ConfigureTestServices(servicios =>
         {
