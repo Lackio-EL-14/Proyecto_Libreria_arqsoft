@@ -1,0 +1,783 @@
+using System.Data;
+using System.Data.Common;
+using Libreria.Servicio.Usuarios.Application.Ports.Secondary;
+using Libreria.Servicio.Usuarios.Domain.Constants;
+using Libreria.Servicio.Usuarios.Domain.Entities;
+using Libreria.Servicio.Usuarios.Infrastructure.Connection;
+using Libreria.Servicio.Usuarios.Application.DTOs.Users;
+
+namespace Libreria.Servicio.Usuarios.Infrastructure.Repositories;
+
+public sealed class UserRepository : IUserRepository
+{
+    private readonly SqlConnectionFactory _connectionFactory;
+
+    public UserRepository(SqlConnectionFactory connectionFactory)
+    {
+        _connectionFactory = connectionFactory;
+    }
+
+    public async Task<bool> IsSessionActiveAsync(int userId)
+    {
+        await using var connection = _connectionFactory.CreateConnection();
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT COUNT(1)
+            FROM dbo.Usuario u
+            INNER JOIN dbo.Rol r
+                ON r.RolId = u.RolId
+            WHERE u.UsuarioId = @UserId
+              AND u.Estado = @ActiveStatus
+              AND r.Estado = 1;
+            """;
+
+        AddParameter(
+            command,
+            "@UserId",
+            userId,
+            DbType.Int32);
+
+        AddParameter(
+            command,
+            "@ActiveStatus",
+            UserStatuses.Active,
+            DbType.String,
+            20);
+
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync()) == 1;
+    }
+
+    public async Task<bool> IsSessionActiveAsync(Guid keycloakId)
+    {
+        await using var connection = _connectionFactory.CreateConnection();
+        await using var command = connection.CreateCommand();
+
+        // El usuario de la sesión se identifica por el sub del token de Keycloak (US-125).
+        // Solo la baja (Inactivo) corta la sesión: un usuario «Pendiente» que ya tiene token
+        // cambió su contraseña temporal, porque Keycloak no lo emite antes (US-131).
+        command.CommandText = """
+            SELECT COUNT(1)
+            FROM dbo.Usuario u
+            INNER JOIN dbo.Rol r
+                ON r.RolId = u.RolId
+            WHERE u.KeycloakId = @KeycloakId
+              AND u.Estado <> @InactiveStatus
+              AND r.Estado = 1;
+            """;
+
+        AddParameter(command, "@KeycloakId", keycloakId, DbType.Guid);
+        AddParameter(
+            command,
+            "@InactiveStatus",
+            UserStatuses.Inactive,
+            DbType.String,
+            20);
+
+        return Convert.ToInt32(await command.ExecuteScalarAsync()) == 1;
+    }
+
+    public async Task<IReadOnlyDictionary<int, string>> GetFullNamesByIdsAsync(
+    IReadOnlyCollection<int> userIds)
+    {
+        ArgumentNullException.ThrowIfNull(userIds);
+
+        var ids = userIds
+            .Where(id => id > 0)
+            .Distinct()
+            .ToArray();
+
+        if (ids.Length == 0)
+        {
+            return new Dictionary<int, string>();
+        }
+
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command =
+            connection.CreateCommand();
+
+        var parameterNames = new string[ids.Length];
+
+        for (var index = 0; index < ids.Length; index++)
+        {
+            var parameterName = $"@UserId{index}";
+            parameterNames[index] = parameterName;
+
+            AddParameter(
+                command,
+                parameterName,
+                ids[index],
+                DbType.Int32);
+        }
+
+        command.CommandText = $"""
+            SELECT
+                UsuarioId,
+                NombreCompleto
+            FROM dbo.Usuario
+            WHERE UsuarioId IN ({string.Join(", ", parameterNames)});
+            """;
+
+        var result = new Dictionary<int, string>();
+
+        await using var reader =
+            await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            var userId = reader.GetInt32(
+                reader.GetOrdinal("UsuarioId"));
+
+            var fullName = reader.GetString(
+                reader.GetOrdinal("NombreCompleto"));
+
+            result[userId] = fullName;
+        }
+
+        return result;
+    }
+
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetFullNamesByKeycloakIdsAsync(
+        IReadOnlyCollection<Guid> publicIds)
+    {
+        ArgumentNullException.ThrowIfNull(publicIds);
+
+        var ids = publicIds
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToArray();
+
+        if (ids.Length == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        await using var connection = _connectionFactory.CreateConnection();
+        await using var command = connection.CreateCommand();
+        var parameters = new string[ids.Length];
+
+        for (var i = 0; i < ids.Length; i++)
+        {
+            parameters[i] = $"@PublicId{i}";
+            AddParameter(command, parameters[i], ids[i], DbType.Guid);
+        }
+
+        command.CommandText = $"""
+            SELECT KeycloakId, NombreCompleto
+            FROM dbo.Usuario
+            WHERE KeycloakId IN ({string.Join(", ", parameters)});
+            """;
+
+        var result = new Dictionary<Guid, string>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            result[reader.GetGuid(reader.GetOrdinal("KeycloakId"))] =
+                reader.GetString(reader.GetOrdinal("NombreCompleto"));
+        }
+
+        return result;
+    }
+
+    public async Task<bool> IsActiveAdministratorAsync(Guid userId)
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command =
+            connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT COUNT(1)
+            FROM dbo.Usuario u
+            INNER JOIN dbo.Rol r
+                ON r.RolId = u.RolId
+            WHERE u.KeycloakId = @UserId
+            AND u.Estado = @ActiveStatus
+            AND r.Nombre = @AdministratorRole
+            AND r.Estado = 1;
+            """;
+
+        AddParameter(
+            command,
+            "@UserId",
+            userId,
+            DbType.Guid);
+
+        AddParameter(
+            command,
+            "@ActiveStatus",
+            UserStatuses.Active,
+            DbType.String,
+            20);
+
+        AddParameter(
+            command,
+            "@AdministratorRole",
+            SystemRoles.Administrator,
+            DbType.String,
+            50);
+
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync()) == 1;
+    }
+
+    public async Task<IReadOnlyList<UserListItemDto>> GetListAsync(
+        string? status = null)
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command =
+            connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT
+                u.PublicId,
+                u.NombreCompleto,
+                u.NombreUsuario,
+                u.Correo,
+                r.Nombre AS Rol,
+                u.Estado
+            FROM dbo.Usuario u
+            INNER JOIN dbo.Rol r
+                ON r.RolId = u.RolId
+            WHERE (@Status IS NULL OR u.Estado = @Status)
+            ORDER BY u.FechaCreacion DESC, u.NombreUsuario ASC;
+            """;
+
+        AddParameter(
+            command,
+            "@Status",
+            status is null ? DBNull.Value : status,
+            DbType.String,
+            20);
+
+        var users = new List<UserListItemDto>();
+
+        await using var reader =
+            await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            users.Add(
+                new UserListItemDto(
+                    reader.GetGuid(
+                        reader.GetOrdinal("PublicId")),
+                    reader.GetString(
+                        reader.GetOrdinal("NombreCompleto")),
+                    reader.GetString(
+                        reader.GetOrdinal("NombreUsuario")),
+                    reader.GetString(
+                        reader.GetOrdinal("Correo")),
+                    reader.GetString(
+                        reader.GetOrdinal("Rol")),
+                    reader.GetString(
+                        reader.GetOrdinal("Estado"))));
+        }
+
+        return users;
+    }
+
+    public async Task<bool> EmailExistsAsync(string email)
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command =
+            connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT COUNT(1)
+            FROM dbo.Usuario
+            WHERE Correo = @Email;
+            """;
+
+        AddParameter(
+            command,
+            "@Email",
+            email.Trim(),
+            DbType.String,
+            254);
+
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync()) > 0;
+    }
+
+    public async Task<int?> GetActiveRoleIdByNameAsync(string roleName)
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command =
+            connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT RolId
+            FROM dbo.Rol
+            WHERE Nombre = @RoleName
+            AND Estado = 1;
+            """;
+
+        AddParameter(
+            command,
+            "@RoleName",
+            roleName.Trim(),
+            DbType.String,
+            50);
+
+        var result = await command.ExecuteScalarAsync();
+
+        return result is null || result == DBNull.Value
+            ? null
+            : Convert.ToInt32(result);
+    }
+
+    public async Task<IReadOnlyList<string>>
+        GetActiveRoleNamesAsync()
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command =
+            connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT Nombre
+            FROM dbo.Rol
+            WHERE Estado = 1
+            ORDER BY Nombre ASC;
+            """;
+
+        var roles = new List<string>();
+
+        await using var reader =
+            await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            roles.Add(reader.GetString(
+                reader.GetOrdinal("Nombre")));
+        }
+
+        return roles;
+    }
+
+    public async Task<Guid> CreatePendingAsync(User user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+
+        await using var connection = _connectionFactory.CreateConnection();
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            INSERT INTO dbo.Usuario
+            (
+                KeycloakId,
+                Nombre,
+                ApellidoPaterno,
+                ApellidoMaterno,
+                Correo,
+                NombreUsuario,
+                NombreCompleto,
+                RolId,
+                Estado,
+                UsuarioCreacionId
+            )
+            OUTPUT INSERTED.PublicId
+            VALUES
+            (
+                @KeycloakId,
+                @FirstName,
+                @LastName,
+                @MaternalLastName,
+                @Email,
+                @Username,
+                @FullName,
+                @RoleId,
+                @Status,
+                @CreatedByUserId
+            );
+            """;
+
+        AddParameter(
+            command,
+            "@KeycloakId",
+            user.KeycloakId.HasValue ? user.KeycloakId.Value : DBNull.Value,
+            DbType.Guid);
+        AddParameter(command, "@FirstName", user.FirstName.Trim(), DbType.String, 100);
+        AddParameter(command, "@LastName", user.LastName.Trim(), DbType.String, 100);
+        AddParameter(
+            command,
+            "@MaternalLastName",
+            string.IsNullOrWhiteSpace(user.MaternalLastName)
+                ? DBNull.Value
+                : user.MaternalLastName.Trim(),
+            DbType.String,
+            100);
+        AddParameter(command, "@Email", user.Email.Trim(), DbType.String, 254);
+        AddParameter(command, "@Username", user.Username.Trim(), DbType.String, 50);
+        AddParameter(command, "@FullName", user.FullName.Trim(), DbType.String, 150);
+        AddParameter(command, "@RoleId", user.RoleId, DbType.Int32);
+        AddParameter(command, "@Status", UserStatuses.Pending, DbType.String, 20);
+        AddParameter(
+            command,
+            "@CreatedByUserId",
+            user.CreatedByUserId.HasValue
+                ? user.CreatedByUserId.Value
+                : DBNull.Value,
+            DbType.Guid);
+
+        var result = await command.ExecuteScalarAsync();
+        return (Guid)(result
+            ?? throw new InvalidOperationException(
+                "No fue posible obtener el identificador del usuario."));
+    }
+
+    private static User MapUser(DbDataReader reader)
+    {
+        var roleId = reader.GetInt32(
+            reader.GetOrdinal("RolId"));
+
+        return new User
+        {
+            Id = reader.GetInt32(
+                reader.GetOrdinal("UsuarioId")),
+
+            PublicId = reader.GetGuid(
+                reader.GetOrdinal("PublicId")),
+
+            FirstName = reader.GetString(
+                reader.GetOrdinal("Nombre")),
+
+            LastName = reader.GetString(
+                reader.GetOrdinal("ApellidoPaterno")),
+
+            MaternalLastName = reader.IsDBNull(
+                    reader.GetOrdinal("ApellidoMaterno"))
+                ? null
+                : reader.GetString(
+                    reader.GetOrdinal("ApellidoMaterno")),
+
+            Email = reader.GetString(
+                reader.GetOrdinal("Correo")),
+
+            Username = reader.GetString(
+                reader.GetOrdinal("NombreUsuario")),
+
+            FullName = reader.GetString(
+                reader.GetOrdinal("NombreCompleto")),
+
+            KeycloakId = reader.IsDBNull(
+                    reader.GetOrdinal("KeycloakId"))
+                ? null
+                : reader.GetGuid(
+                    reader.GetOrdinal("KeycloakId")),
+
+            RoleId = roleId,
+
+            Status = reader.GetString(
+                reader.GetOrdinal("Estado")),
+
+            CreatedAt = reader.GetDateTime(
+                reader.GetOrdinal("FechaCreacion")),
+
+            ModifiedAt =
+                reader.IsDBNull(
+                    reader.GetOrdinal("FechaModificacion"))
+                    ? null
+                    : reader.GetDateTime(
+                        reader.GetOrdinal("FechaModificacion")),
+
+            CreatedByUserId =
+                reader.IsDBNull(
+                    reader.GetOrdinal("UsuarioCreacionId"))
+                    ? null
+                    : reader.GetGuid(
+                        reader.GetOrdinal("UsuarioCreacionId")),
+
+            ModifiedByUserId =
+                reader.IsDBNull(
+                    reader.GetOrdinal("UsuarioModificacionId"))
+                    ? null
+                    : reader.GetGuid(
+                        reader.GetOrdinal("UsuarioModificacionId")),
+
+            Role = new Role
+            {
+                Id = roleId,
+
+                Name = reader.GetString(
+                    reader.GetOrdinal("RolNombre")),
+
+                Description =
+                    reader.IsDBNull(
+                        reader.GetOrdinal("RolDescripcion"))
+                        ? null
+                        : reader.GetString(
+                            reader.GetOrdinal("RolDescripcion")),
+
+                IsActive = reader.GetBoolean(
+                    reader.GetOrdinal("RolEstado"))
+            }
+        };
+    }
+
+    private static void AddParameter(
+        DbCommand command,
+        string name,
+        object value,
+        DbType type,
+        int? size = null)
+    {
+        var parameter = command.CreateParameter();
+
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        parameter.DbType = type;
+
+        if (size.HasValue)
+        {
+            parameter.Size = size.Value;
+        }
+
+        command.Parameters.Add(parameter);
+    }
+
+    public async Task<bool> UsernameExistsAsync(string username)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(username);
+
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command =
+            connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT COUNT(1)
+            FROM dbo.Usuario
+            WHERE NombreUsuario = @Username;
+            """;
+
+        AddParameter(
+            command,
+            "@Username",
+            username.Trim(),
+            DbType.String,
+            50);
+
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync()) > 0;
+    }
+
+    public async Task<User?> GetByPublicIdAsync(Guid publicId)
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT
+                u.UsuarioId,
+                u.PublicId,
+                u.Nombre,
+                u.ApellidoPaterno,
+                u.ApellidoMaterno,
+                u.Correo,
+                u.NombreUsuario,
+                u.NombreCompleto,
+                u.KeycloakId,
+                u.RolId,
+                u.Estado,
+                u.FechaCreacion,
+                u.FechaModificacion,
+                u.UsuarioCreacionId,
+                u.UsuarioModificacionId,
+                r.Nombre AS RolNombre,
+                r.Descripcion AS RolDescripcion,
+                r.Estado AS RolEstado
+            FROM dbo.Usuario u
+            INNER JOIN dbo.Rol r
+                ON r.RolId = u.RolId
+            WHERE u.PublicId = @PublicId;
+            """;
+
+        AddParameter(
+            command,
+            "@PublicId",
+            publicId,
+            DbType.Guid);
+
+        await using var reader = await command.ExecuteReaderAsync();
+
+        return await reader.ReadAsync()
+            ? MapUser(reader)
+            : null;
+    }
+
+    public async Task<IReadOnlyList<UserDeactivationData>>
+        GetUsersForDeactivationAsync()
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync();
+        }
+
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT
+                u.UsuarioId,
+                u.PublicId,
+                u.KeycloakId,
+                u.Estado,
+                r.Nombre AS Rol,
+                r.Estado AS RolActivo
+            FROM dbo.Usuario u WITH (TABLOCKX, HOLDLOCK)
+            INNER JOIN dbo.Rol r WITH (HOLDLOCK)
+                ON r.RolId = u.RolId;
+            """;
+
+        var users =
+            new List<UserDeactivationData>();
+
+        await using var reader =
+            await command.ExecuteReaderAsync();
+
+        while (await reader.ReadAsync())
+        {
+            users.Add(
+                new UserDeactivationData(
+                    reader.GetInt32(
+                        reader.GetOrdinal("UsuarioId")),
+                    reader.GetGuid(
+                        reader.GetOrdinal("PublicId")),
+                    reader.IsDBNull(reader.GetOrdinal("KeycloakId"))
+                        ? null
+                        : reader.GetGuid(reader.GetOrdinal("KeycloakId")),
+                    reader.GetString(
+                        reader.GetOrdinal("Estado")),
+                    reader.GetString(
+                        reader.GetOrdinal("Rol")),
+                    reader.GetBoolean(
+                        reader.GetOrdinal("RolActivo"))));
+        }
+
+        return users;
+    }
+
+    public async Task<bool> DeactivateAsync(
+        int userId,
+        Guid modifiedByUserId)
+    {
+        await using var connection =
+            _connectionFactory.CreateConnection();
+
+        if (connection.State != ConnectionState.Open)
+        {
+            await connection.OpenAsync();
+        }
+
+        await using var command =
+            connection.CreateCommand();
+
+        command.CommandText = """
+            UPDATE dbo.Usuario
+            SET
+                Estado = @InactiveStatus,
+                UsuarioModificacionId = @ModifiedByUserId,
+                FechaModificacion = SYSDATETIME()
+            WHERE UsuarioId = @UserId
+            AND Estado <> @InactiveStatus;
+            """;
+
+        AddParameter(
+            command,
+            "@InactiveStatus",
+            UserStatuses.Inactive,
+            DbType.String,
+            20);
+
+        AddParameter(
+            command,
+            "@ModifiedByUserId",
+            modifiedByUserId,
+            DbType.Guid);
+
+        AddParameter(
+            command,
+            "@UserId",
+            userId,
+            DbType.Int32);
+
+        return await command.ExecuteNonQueryAsync() == 1;
+    }
+
+    public async Task<IReadOnlyList<Guid>> GetPendingKeycloakIdsAsync()
+    {
+        await using var connection = _connectionFactory.CreateConnection();
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT KeycloakId
+            FROM dbo.Usuario
+            WHERE Estado = @PendingStatus
+            AND KeycloakId IS NOT NULL;
+            """;
+
+        AddParameter(command, "@PendingStatus", UserStatuses.Pending, DbType.String, 20);
+
+        var ids = new List<Guid>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+
+        return ids;
+    }
+
+    public Task<bool> ActivatePendingAsync(Guid keycloakId) =>
+        UpdateOwnRecordAsync(keycloakId, onlyIfPending: true);
+
+    public Task<bool> RegisterPasswordChangeAsync(Guid keycloakId) =>
+        UpdateOwnRecordAsync(keycloakId, onlyIfPending: false);
+
+    /// <summary>
+    /// Bitácora de un cambio hecho por el propio usuario: autor = su <c>sub</c>; «Pendiente» pasa a «Activo».
+    /// Con <paramref name="onlyIfPending"/> solo toca a los usuarios que siguen pendientes.
+    /// </summary>
+    private async Task<bool> UpdateOwnRecordAsync(Guid keycloakId, bool onlyIfPending)
+    {
+        await using var connection = _connectionFactory.CreateConnection();
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            UPDATE dbo.Usuario
+            SET
+                Estado = CASE WHEN Estado = @PendingStatus THEN @ActiveStatus ELSE Estado END,
+                UsuarioModificacionId = @KeycloakId,
+                FechaModificacion = SYSDATETIME()
+            WHERE KeycloakId = @KeycloakId
+            AND Estado <> @InactiveStatus
+            AND (@OnlyIfPending = 0 OR Estado = @PendingStatus);
+            """;
+
+        AddParameter(command, "@PendingStatus", UserStatuses.Pending, DbType.String, 20);
+        AddParameter(command, "@ActiveStatus", UserStatuses.Active, DbType.String, 20);
+        AddParameter(command, "@InactiveStatus", UserStatuses.Inactive, DbType.String, 20);
+        AddParameter(command, "@KeycloakId", keycloakId, DbType.Guid);
+        AddParameter(command, "@OnlyIfPending", onlyIfPending, DbType.Boolean);
+
+        return await command.ExecuteNonQueryAsync() == 1;
+    }
+}

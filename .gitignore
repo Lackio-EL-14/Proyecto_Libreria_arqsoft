@@ -5,3 +5,8 @@ obj/
 [Dd]ebug/
 [Rr]elease/
 .DS_Store
+.env
+CLAUDE.md
+GEMINI.md
+.ai-workspace/
+,agents/

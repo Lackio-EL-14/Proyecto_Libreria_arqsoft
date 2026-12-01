@@ -1,0 +1,12 @@
+@model Libreria.Client.Pages.Shared.Models.MenuModuleViewModel
+
+@if (Model.EsAdministrador)
+{
+    <div class="sidebar-section">
+        <span class="sidebar-section__title">Abastecimiento</span>
+        <a class="sidebar-link @Model.ActiveClass("/Proveedores")" asp-page="/Proveedores/Index" title="Proveedores">
+            <span class="sidebar-link__icon"><partial name="_Icono" model="@("proveedores")" /></span>
+            <span class="sidebar-link__text">Proveedores</span>
+        </a>
+    </div>
+}

@@ -1,0 +1,34 @@
+@model Libreria.Client.Pages.Shared.Models.MenuModuleViewModel
+@{
+    var urlProductos = Url.Page("/Productos/Index");
+    var urlCategorias = Url.Page("/Categorias/Index");
+    var urlMarcas = Url.Page("/Marcas/Index");
+}
+
+@if (Model.EsAdministrador && (urlProductos is not null || urlCategorias is not null || urlMarcas is not null))
+{
+    <div class="sidebar-section">
+        <span class="sidebar-section__title">Inventario</span>
+        @if (urlProductos is not null)
+        {
+            <a class="sidebar-link @Model.ActiveClass("/Productos")" href="@urlProductos" title="Productos">
+                <span class="sidebar-link__icon"><partial name="_Icono" model="@("productos")" /></span>
+                <span class="sidebar-link__text">Productos</span>
+            </a>
+        }
+        @if (urlCategorias is not null)
+        {
+            <a class="sidebar-link @Model.ActiveClass("/Categorias")" href="@urlCategorias" title="Categorías">
+                <span class="sidebar-link__icon"><partial name="_Icono" model="@("categorias")" /></span>
+                <span class="sidebar-link__text">Categorías</span>
+            </a>
+        }
+        @if (urlMarcas is not null)
+        {
+            <a class="sidebar-link @Model.ActiveClass("/Marcas")" href="@urlMarcas" title="Marcas">
+                <span class="sidebar-link__icon"><partial name="_Icono" model="@("marcas")" /></span>
+                <span class="sidebar-link__text">Marcas</span>
+            </a>
+        }
+    </div>
+}

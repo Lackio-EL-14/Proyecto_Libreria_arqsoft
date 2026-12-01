@@ -1,0 +1,37 @@
+@page
+@model Libreria.Client.Pages.Cuenta.LoginModel
+@{
+    ViewData["Title"] = "Iniciar sesión";
+    Layout = "_LayoutCuenta";
+}
+
+<section class="auth-card" aria-labelledby="auth-title">
+    <div class="auth-card__brand">
+        <img src="~/images/icono.svg" alt="Librería" class="auth-card__logo" />
+        <h1 id="auth-title">Iniciar sesión</h1>
+        <p>El acceso al sistema se valida con el proveedor de identidad de la librería.</p>
+    </div>
+
+    @if (Model.Mensaje is not null)
+    {
+        <div class="@(Model.EsAviso ? "validation-summary-errors" : "auth-card__info")" role="status">
+            @Model.Mensaje
+        </div>
+    }
+
+    @if (Model.SesionAbierta is not null)
+    {
+        <form method="post" asp-page-handler="CambiarCuenta" novalidate>
+            <input type="hidden" asp-for="Motivo" />
+            <button type="submit" class="btn btn--primary auth-card__submit">Cerrar sesión y continuar</button>
+        </form>
+        <a href="/" class="btn btn--secondary auth-card__submit">Volver al sistema</a>
+    }
+    else
+    {
+        <form method="post" novalidate>
+            <input type="hidden" asp-for="ReturnUrl" />
+            <button type="submit" class="btn btn--primary auth-card__submit">Iniciar sesión</button>
+        </form>
+    }
+</section>

@@ -1,0 +1,12 @@
+@page
+@model Libreria.Client.Pages.Cuenta.AccesoDenegadoModel
+@{
+    ViewData["Title"] = "Acceso denegado";
+}
+
+<div class="estado-pagina" role="alert">
+    <span class="estado-pagina__icono estado-pagina__icono--peligro"><partial name="_Icono" model="@("candado")" /></span>
+    <h1>Acceso denegado</h1>
+    <p>Su rol no tiene permiso para ingresar a esta sección. Si necesita acceder, solicite el permiso al administrador del sistema.</p>
+    <a asp-page="/Index" class="btn btn--primary">Volver al inicio</a>
+</div>
