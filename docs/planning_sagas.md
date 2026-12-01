@@ -297,7 +297,9 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 
 ### US-147 – Saga de punta a punta y guion de demostración · viernes 4 (con Cesar y Josue)
 - [ ] Escenarios: venta correcta · stock insuficiente (rechazo) · anulación con restauración · mensaje duplicado · RabbitMQ caído (outbox) · Productos caído (el mensaje espera en la cola) · doble clic en «Guardar» (mismo `SolicitudId` → una sola venta).
-- [ ] `docs/pruebas/saga_escenarios.md`: pasos, resultado esperado y qué mostrar en la consola de RabbitMQ, en cada BD, en `HistorialEstadoVenta` y en `movimientosStock`.
+- [x] `docs/pruebas/saga_escenarios.md`: pasos, resultado esperado y qué mostrar en la consola de RabbitMQ, en cada BD, en `HistorialEstadoVenta` y en `movimientosStock` (8 escenarios, con la historia que habilita cada uno y un registro de ejecuciones).
+- [x] `scripts/saga/estado-saga.ps1 -VentaId <id>`: venta, historial, outbox, mensajes procesados, stock, movimientos y colas en una pantalla (sin leer `.env`).
+- [ ] **Ejecutar el guion dos veces** con Cesar y Josue cuando US-148 a US-155 y US-175 estén en `develop`, y anotar el resultado en su tabla.
 
 ### US-166 – Bitácora de sagas y operaciones (verificación transversal) · sábado 5 · 10 pts
 - [ ] Recorrer con `admin` y `vendedor`: venta, rechazo, anulación y los CRUD existentes; consultar cada BD y comprobar que `UsuarioCreacionId`, `UsuarioModificacionId` y `UsuarioAnulacionId` tienen el **Id puro del usuario en el MS Usuarios** (no el `sub` ni un GUID), también en lo que hace la saga; `HistorialEstadoVenta` y `movimientosStock` completos.
@@ -451,6 +453,7 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 
 ### US-171 – Congelamiento y ensayo (Edson y Cesar) · lunes 7
 - [ ] Todo arranca desde cero con el `README`; `develop` → `main` con el tag `v5-sagas`.
+  - **Ojo (01/12):** el PR #104 (US-172) se mergeó por error en `main`. `develop` ya contiene todo lo de `main` (también el arreglo de #99), así que en el merge `develop` → `main` los conflictos que aparezcan se resuelven **tomando la versión de `develop`**. No reescribir la historia de `main`.
 - [ ] Ensayo: cada uno explica su parte en 3 minutos. Demo: venta, rechazo, anulación, outbox con RabbitMQ caído, circuito abierto.
 - [ ] Explicación de los Ids puros y la bitácora: cómo viaja `usuario_id` del token a la auditoría, a los eventos, a `HistorialEstadoVenta` y a `movimientosStock`.
 
