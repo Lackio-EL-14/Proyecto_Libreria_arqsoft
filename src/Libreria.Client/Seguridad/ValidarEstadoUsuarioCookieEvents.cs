@@ -12,7 +12,7 @@ namespace Libreria.Client.Seguridad;
 /// En cada petición valida la cookie de sesión (US-125):
 /// <list type="bullet">
 /// <item>el token de Keycloak guardado en la sesión no venció;</item>
-/// <item>el usuario (por su <c>sub</c>) sigue activo en el MS Usuarios. Se guarda en caché unos
+/// <item>el usuario (por su Id puro, el claim <c>usuario_id</c>) sigue activo en el MS Usuarios. Se guarda en caché unos
 /// segundos, así una baja (US-128) corta la sesión casi enseguida, sin esperar a que venza el token.</item>
 /// </list>
 /// Si la rechaza, deja el motivo en <c>HttpContext.Items</c>: el desafío de OIDC lo convierte
@@ -45,11 +45,13 @@ public class ValidarEstadoUsuarioCookieEvents : CookieAuthenticationEvents
 
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
-        var sub = context.Principal.ObtenerSub();
+        // US-172: la sesión se identifica por el Id puro del usuario (claim usuario_id). Una sesión
+        // abierta antes de que Keycloak emitiera ese claim se cierra y el usuario vuelve a ingresar.
+        var usuarioId = context.Principal.ObtenerUsuarioId();
         var token = context.Properties.GetTokenValue("access_token");
         var vencimiento = context.Properties.GetTokenValue("expires_at");
 
-        if (sub is null || string.IsNullOrEmpty(token))
+        if (usuarioId is null || string.IsNullOrEmpty(token))
         {
             await RechazarSesionAsync(context, MotivosSesion.Vencida);
             return;
@@ -62,7 +64,7 @@ public class ValidarEstadoUsuarioCookieEvents : CookieAuthenticationEvents
             return;
         }
 
-        var cacheKey = $"{CacheKeyPrefix}{sub:D}";
+        var cacheKey = $"{CacheKeyPrefix}{usuarioId}";
 
         try
         {
@@ -75,7 +77,7 @@ public class ValidarEstadoUsuarioCookieEvents : CookieAuthenticationEvents
                 try
                 {
                     sesionActiva = await _usuariosClient.SesionActivaAsync(
-                        sub.Value,
+                        usuarioId.Value,
                         context.HttpContext.RequestAborted);
                 }
                 finally
@@ -101,8 +103,8 @@ public class ValidarEstadoUsuarioCookieEvents : CookieAuthenticationEvents
         {
             _logger.LogWarning(
                 exception,
-                "No se pudo validar la sesión del usuario {Sub} en el servicio de Usuarios.",
-                sub);
+                "No se pudo validar la sesión del usuario {UsuarioId} en el servicio de Usuarios.",
+                usuarioId);
 
             await RechazarSesionAsync(context, MotivosSesion.NoDisponible);
         }

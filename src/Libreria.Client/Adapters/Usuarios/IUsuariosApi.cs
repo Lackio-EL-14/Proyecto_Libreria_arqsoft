@@ -11,14 +11,22 @@ namespace Libreria.Client.Adapters.Usuarios;
 /// </summary>
 public interface IUsuariosApi
 {
-    /// <summary>Si el usuario (por su <c>sub</c> de Keycloak) sigue activo en el MS Usuarios (US-125).</summary>
+    /// <summary>Si el usuario (por su Id puro, el claim <c>usuario_id</c>) sigue activo en el MS Usuarios.</summary>
     Task<bool> SesionActivaAsync(
-        Guid keycloakId,
+        int usuarioId,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Contrato 6.4: nombres por <c>PublicId</c> (GUID) para la auditoría.</summary>
-    Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresAsync(
-        IEnumerable<Guid> usuarioIds,
+    /// <summary>Bitácora: nombres de los usuarios por su Id puro (<c>GET api/usuarios/nombres?ids=1,2</c>).</summary>
+    Task<IReadOnlyDictionary<int, string>> ObtenerNombresAsync(
+        IEnumerable<int> usuarioIds,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Transitorio hasta US-173, US-174 y US-175: nombres por el <c>sub</c> de Keycloak, para la auditoría
+    /// que Clientes, Proveedores y Productos todavía guardan con ese GUID.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresPorSubAsync(
+        IEnumerable<Guid> subs,
         CancellationToken cancellationToken = default);
 
     /// <summary>Listado sin contraseñas; el MS filtra por estado y ordena (orden = nombre, usuario, correo, rol o estado).</summary>
@@ -40,6 +48,6 @@ public interface IUsuariosApi
         CancellationToken cancellationToken = default);
 
     Task DarDeBajaUsuarioAsync(
-        Guid publicId,
+        int usuarioId,
         CancellationToken cancellationToken = default);
 }

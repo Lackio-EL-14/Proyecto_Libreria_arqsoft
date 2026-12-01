@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -18,6 +19,9 @@ namespace Libreria.Servicio.Usuarios.Infrastructure.Identidad;
 public sealed class KeycloakProveedorIdentidad : IProveedorIdentidad
 {
     private const string AccionCambioContrasena = "UPDATE_PASSWORD";
+
+    /// <summary>Atributo del user profile del realm que el mapper emite como claim <c>usuario_id</c> (US-172).</summary>
+    private const string AtributoUsuarioId = "usuario_id";
 
     private readonly HttpClient _http;
     private readonly KeycloakOpciones _opciones;
@@ -213,6 +217,27 @@ public sealed class KeycloakProveedorIdentidad : IProveedorIdentidad
             await AsegurarExitoAsync(respuesta, "eliminar el usuario", cancellationToken);
         }
 
+        return Result.Exito();
+    }
+
+    public async Task<Result> FijarUsuarioIdAsync(Guid idUsuario, int usuarioId, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(usuarioId);
+
+        // Se envía la representación completa: un PUT parcial puede borrar atributos del perfil
+        // (nombre, apellido, correo). El atributo está declarado en el user profile del realm.
+        var usuario = await ObtenerUsuarioAsync(idUsuario, cancellationToken);
+        if (usuario is null)
+        {
+            return Result.NoEncontrado(MensajesIdentidad.UsuarioNoEncontrado);
+        }
+
+        var atributos = usuario["attributes"] as JsonObject ?? new JsonObject();
+        atributos[AtributoUsuarioId] = new JsonArray(usuarioId.ToString(CultureInfo.InvariantCulture));
+        usuario["attributes"] = atributos;
+
+        using var respuesta = await EnviarAdminAsync(HttpMethod.Put, $"/users/{idUsuario}", usuario, cancellationToken);
+        await AsegurarExitoAsync(respuesta, "guardar el usuario_id del usuario", cancellationToken);
         return Result.Exito();
     }
 

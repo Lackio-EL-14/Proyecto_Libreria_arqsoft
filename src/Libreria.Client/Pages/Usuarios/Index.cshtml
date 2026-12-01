@@ -97,7 +97,7 @@
                                             class="btn-table btn-table--danger"
                                             data-confirm-trigger
                                             data-modal-target="usuario-baja-modal"
-                                            data-entity-id="@Model.ProtegerId(usuario.PublicId)"
+                                            data-entity-id="@Model.ProtegerId(usuario.Id)"
                                             data-entity-name="@usuario.FullName">
                                         Dar de baja
                                     </button>
@@ -118,6 +118,5 @@
     Titulo = "Dar de baja usuario",
     MensajePrincipal = "¿Desea dar de baja al usuario",
     Handler = "DarDeBaja",
-    CampoIdentificador = "publicId",
     TextoBotonConfirmar = "Confirmar baja"
 })

@@ -9,7 +9,8 @@ public sealed class ConfirmModalModel
     public string TextoBotonConfirmar { get; init; } = "Confirmar";
     public string TextoBotonCancelar { get; init; } = "Cancelar";
     public string Handler { get; init; } = "DarDeBaja";
-    public string CampoIdentificador { get; init; } = "publicId";
+    /// <summary>Nombre del campo oculto que lleva el Id puro del registro al handler (por defecto, <c>id</c>).</summary>
+    public string CampoIdentificador { get; init; } = "id";
     public string? UrlAccion { get; init; }
     public string? VistaContenido { get; init; }
     public object? ModeloContenido { get; init; }

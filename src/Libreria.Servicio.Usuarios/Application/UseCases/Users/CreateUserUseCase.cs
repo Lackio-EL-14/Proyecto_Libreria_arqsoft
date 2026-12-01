@@ -37,6 +37,9 @@ public sealed class CreateUserUseCase : ICreateUserUseCase
             return null;
         }
 
+        // Bug del docente (US-167): los textos se normalizan en el dominio antes de validar.
+        request = Normalize(request);
+
         var validation = Validate(request);
         if (!validation.EsExito)
         {
@@ -48,7 +51,7 @@ public sealed class CreateUserUseCase : ICreateUserUseCase
 
     private async Task<bool> IsAuthorizedAdministratorAsync()
     {
-        if (_currentUser.UserId is not Guid currentUserId)
+        if (_currentUser.UserId is not int currentUserId)
         {
             return false;
         }
@@ -130,12 +133,27 @@ public sealed class CreateUserUseCase : ICreateUserUseCase
         {
             var created = await _transactionRunner.ExecuteAsync(async () =>
             {
-                var publicId = await _userRepository.CreatePendingAsync(user);
+                var userId = await _userRepository.CreatePendingAsync(user);
+
+                // US-172: Keycloak emite el Id puro en el claim usuario_id; si no se puede fijar,
+                // se lanza para revertir el INSERT y compensar en Keycloak.
+                var atributo = await _usuarioFacade.AssignUserIdInKeycloakAsync(keycloakId, userId);
+                if (atributo.IsError)
+                {
+                    throw new UsuarioIdNoAsignadoException(string.Join(" ", atributo.Errors()));
+                }
+
                 await _usuarioFacade.SendTemporaryCredentialsEmailAsync(normalizedEmail, firstName, username, temporaryPassword);
-                return new CreateUserResultDto(publicId, username);
+                return new CreateUserResultDto(userId, username);
             });
 
             return Result<CreateUserResultDto>.Exito(created);
+        }
+        catch (UsuarioIdNoAsignadoException)
+        {
+            await _usuarioFacade.CompensateKeycloakAsync(keycloakId);
+            return Result<CreateUserResultDto>.Fallo(
+                Result.Error("No fue posible completar el alta en el proveedor de identidad. Por favor, repita el proceso."));
         }
         catch (Exception)
         {
@@ -144,6 +162,19 @@ public sealed class CreateUserUseCase : ICreateUserUseCase
                 Result.Error("No fue posible enviar el correo con las credenciales temporales. Por favor, repita el proceso."));
         }
     }
+
+    /// <summary>Keycloak no aceptó el atributo usuario_id: se revierte el alta.</summary>
+    private sealed class UsuarioIdNoAsignadoException(string mensaje) : Exception(mensaje);
+
+    private static CreateUserRequest Normalize(CreateUserRequest request) =>
+        request with
+        {
+            FirstName = Texto.Normalizar(request.FirstName),
+            LastName = Texto.Normalizar(request.LastName),
+            MaternalLastName = Texto.NormalizarOpcional(request.MaternalLastName),
+            Email = Texto.Normalizar(request.Email),
+            Role = Texto.Normalizar(request.Role)
+        };
 
     private static Result Validate(CreateUserRequest request)
     {

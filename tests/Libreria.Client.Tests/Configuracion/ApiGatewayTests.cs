@@ -2,7 +2,9 @@ using Libreria.Client.Adapters.Clientes;
 using Libreria.Client.Adapters.DependencyInjection;
 using Libreria.Client.Adapters.Productos;
 using Libreria.Client.Adapters.Proveedores;
+using Libreria.Client.Adapters.Reportes;
 using Libreria.Client.Adapters.Usuarios;
+using Libreria.Client.Adapters.Ventas;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -35,6 +37,8 @@ public sealed class ApiGatewayTests
         Assert.IsType<ProveedoresApiAdapter>(servicios.GetRequiredService<IProveedoresApi>());
         Assert.IsType<ProductosApiAdapter>(servicios.GetRequiredService<IProductosApi>());
         Assert.IsType<UsuariosApiAdapter>(servicios.GetRequiredService<IUsuariosApi>());
+        Assert.IsType<VentasApiAdapter>(servicios.GetRequiredService<IVentasApi>());
+        Assert.IsType<ReportesApiAdapter>(servicios.GetRequiredService<IReportesApi>());
     }
 
     [Fact]
@@ -61,6 +65,8 @@ public sealed class ApiGatewayTests
             .AddModuloProveedores()
             .AddModuloProductos()
             .AddModuloUsuarios()
+            .AddModuloVentas()
+            .AddModuloReportes()
             .BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 }

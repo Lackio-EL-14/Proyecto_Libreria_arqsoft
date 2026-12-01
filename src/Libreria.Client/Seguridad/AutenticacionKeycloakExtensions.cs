@@ -117,6 +117,9 @@ public static class AutenticacionKeycloakExtensions
 
             options.AddPolicy(PoliticasAcceso.GestionClientes, politica =>
                 politica.RequireRole(RolesSistema.Administrador, RolesSistema.Vendedor));
+
+            options.AddPolicy(PoliticasAcceso.GestionVentas, politica =>
+                politica.RequireRole(RolesSistema.Administrador, RolesSistema.Vendedor));
         });
 
         return services;

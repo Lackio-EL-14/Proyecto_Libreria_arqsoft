@@ -43,8 +43,63 @@ public abstract class ApiClientBase : IApiClient
         return await respuesta.Content.ReadFromJsonAsync<T>(cancellationToken: ct);
     }
 
+    /// <summary>
+    /// GET de un archivo (por ejemplo, un PDF). Devuelve <c>null</c> si no existe (404); si el servicio
+    /// no responde lanza <see cref="ServicioNoDisponibleException"/>, como las demás lecturas.
+    /// </summary>
+    protected async Task<ArchivoApi?> LeerArchivoAsync(string url, string nombrePorDefecto, CancellationToken ct)
+    {
+        using var respuesta = await SendCoreAsync(new HttpRequestMessage(HttpMethod.Get, url), ct);
+        if (respuesta.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        await EnsureSuccessAsync(respuesta, ct);
+
+        var contenido = await respuesta.Content.ReadAsByteArrayAsync(ct);
+        var cabecera = respuesta.Content.Headers.ContentDisposition;
+        var nombre = (cabecera?.FileNameStar ?? cabecera?.FileName)?.Trim('"');
+        var tipo = respuesta.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
+
+        return new ArchivoApi(contenido, string.IsNullOrWhiteSpace(nombre) ? nombrePorDefecto : nombre, tipo);
+    }
+
     protected Task<ResultadoApi> EnviarPostAsync<TCuerpo>(string url, TCuerpo cuerpo, CancellationToken ct) =>
         EnviarAsync(() => _httpClient.PostAsJsonAsync(url, cuerpo, ct), ct);
+
+    /// <summary>
+    /// POST que, si sale bien (2xx, incluido 202), devuelve también el cuerpo de la respuesta (por ejemplo,
+    /// el Id de la venta registrada). Como las demás escrituras, nunca lanza: un error llega en el resultado.
+    /// </summary>
+    protected async Task<(ResultadoApi Resultado, TRespuesta? Valor)> EnviarPostConRespuestaAsync<TCuerpo, TRespuesta>(
+        string url, TCuerpo cuerpo, CancellationToken ct)
+        where TRespuesta : class
+    {
+        try
+        {
+            using var respuesta = await _httpClient.PostAsJsonAsync(url, cuerpo, ct);
+            var resultado = await ResultadoApiTraductor.ConvertirAsync(respuesta, _servicio, ct);
+            if (!resultado.Exitoso)
+            {
+                return (resultado, null);
+            }
+
+            var valor = await respuesta.Content.ReadFromJsonAsync<TRespuesta>(JsonOptions, ct);
+            return valor is null
+                ? (ResultadoApi.Invalido($"El servicio de {_servicio} no devolvió la respuesta esperada."), null)
+                : (resultado, valor);
+        }
+        catch (JsonException)
+        {
+            return (ResultadoApi.Invalido($"El servicio de {_servicio} no devolvió la respuesta esperada."), null);
+        }
+        catch (Exception error) when (error is HttpRequestException
+            || (error is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return (ResultadoApi.Invalido(ResultadoApiTraductor.MensajeNoDisponible(_servicio)), null);
+        }
+    }
 
     protected Task<ResultadoApi> EnviarPutAsync<TCuerpo>(string url, TCuerpo cuerpo, CancellationToken ct) =>
         EnviarAsync(() => _httpClient.PutAsJsonAsync(url, cuerpo, ct), ct);

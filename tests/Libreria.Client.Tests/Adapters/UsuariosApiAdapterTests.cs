@@ -12,7 +12,8 @@ namespace Libreria.Client.Tests.Adapters;
 /// </summary>
 public sealed class UsuariosApiAdapterTests
 {
-    private static readonly Guid PublicId = Guid.Parse("a0000000-0000-0000-0000-000000000002");
+    private const int UsuarioId = 2;
+    private static readonly Guid Sub = Guid.Parse("a0000000-0000-0000-0000-000000000002");
 
     private static (UsuariosApiAdapter Adaptador, ManejadorHttpFalso Manejador) Crear(
         HttpStatusCode estado, string cuerpo = "")
@@ -26,13 +27,13 @@ public sealed class UsuariosApiAdapterTests
     {
         var (adaptador, manejador) = Crear(
             HttpStatusCode.OK,
-            """[{"publicId":"a0000000-0000-0000-0000-000000000002","fullName":"Ana Peña","username":"apena","email":"ana@libreria.bo","role":"Vendedor","status":"Activo"}]""");
+            """[{"id":2,"fullName":"Ana Peña","username":"apena","email":"ana@libreria.bo","role":"Vendedor","status":"Activo"}]""");
 
         var usuarios = await adaptador.ObtenerUsuariosAsync("Activo");
 
         Assert.Equal("http://localhost:5080/api/usuarios?estado=Activo", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
         var leido = Assert.Single(usuarios);
-        Assert.Equal(PublicId, leido.PublicId);
+        Assert.Equal(UsuarioId, leido.Id);
         Assert.Equal("Ana Peña", leido.FullName);
     }
 
@@ -41,12 +42,13 @@ public sealed class UsuariosApiAdapterTests
     {
         var (adaptador, manejador) = Crear(
             HttpStatusCode.Created,
-            """{"publicId":"a0000000-0000-0000-0000-000000000002","username":"apena"}""");
+            """{"id":2,"username":"apena"}""");
 
         var creado = await adaptador.CrearUsuarioAsync(new CreateUserRequestDto("Ana", "Peña", "ana@libreria.bo", "Vendedor"));
 
         Assert.Equal(HttpMethod.Post, manejador.UltimaPeticion!.Method);
         Assert.Equal("apena", creado!.Username);
+        Assert.Equal(UsuarioId, creado.Id);
     }
 
     [Fact]
@@ -67,11 +69,43 @@ public sealed class UsuariosApiAdapterTests
     [Fact]
     public async Task Un_400_en_los_nombres_de_auditoria_no_rompe_la_pagina()
     {
-        var (adaptador, _) = Crear(HttpStatusCode.BadRequest, """{"title":"GUID inválido"}""");
+        var (adaptador, _) = Crear(HttpStatusCode.BadRequest, """{"title":"Id inválido"}""");
 
-        var nombres = await adaptador.ObtenerNombresAsync(new[] { PublicId });
+        var nombres = await adaptador.ObtenerNombresAsync(new[] { UsuarioId });
 
         Assert.Empty(nombres);
+    }
+
+    [Fact]
+    public async Task Los_nombres_de_la_bitacora_se_piden_por_Id_puro()
+    {
+        var (adaptador, manejador) = Crear(HttpStatusCode.OK, """{"1":"Administrador Sistema","2":"Vendedor Mostrador"}""");
+
+        var nombres = await adaptador.ObtenerNombresAsync(new[] { 1, 2, 2, 0 });
+
+        Assert.Equal("http://localhost:5080/api/usuarios/nombres?ids=1&ids=2", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
+        Assert.Equal("Vendedor Mostrador", nombres[2]);
+    }
+
+    [Fact]
+    public async Task Transitorio_los_nombres_por_sub_siguen_funcionando()
+    {
+        var (adaptador, manejador) = Crear(HttpStatusCode.OK, $$"""{"{{Sub}}":"Vendedor Mostrador"}""");
+
+        var nombres = await adaptador.ObtenerNombresPorSubAsync(new[] { Sub });
+
+        Assert.Equal($"http://localhost:5080/api/usuarios/nombres?ids={Sub}", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
+        Assert.Equal("Vendedor Mostrador", nombres[Sub]);
+    }
+
+    [Fact]
+    public async Task La_sesion_activa_se_consulta_por_el_usuario_id()
+    {
+        var (adaptador, manejador) = Crear(HttpStatusCode.OK, "true");
+
+        Assert.True(await adaptador.SesionActivaAsync(UsuarioId));
+        Assert.Equal("http://localhost:5080/api/usuarios/2/sesion-activa", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
+        Assert.False(await adaptador.SesionActivaAsync(0));
     }
 
     [Fact]
@@ -81,12 +115,12 @@ public sealed class UsuariosApiAdapterTests
             HttpStatusCode.NotFound,
             """{"title":"No encontrado","detail":"El usuario no existe.","status":404}""");
 
-        var error = await Assert.ThrowsAsync<ApiClientException>(() => adaptador.DarDeBajaUsuarioAsync(PublicId));
+        var error = await Assert.ThrowsAsync<ApiClientException>(() => adaptador.DarDeBajaUsuarioAsync(UsuarioId));
 
         Assert.Equal(HttpStatusCode.NotFound, error.StatusCode);
         Assert.Equal("El usuario no existe.", error.Message);
         Assert.Equal(HttpMethod.Delete, manejador.UltimaPeticion!.Method);
-        Assert.Equal($"http://localhost:5080/api/usuarios/{PublicId}", manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
+        Assert.Equal("http://localhost:5080/api/usuarios/2", manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
     }
 
     [Fact]

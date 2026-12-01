@@ -1,4 +1,4 @@
-# Una base de datos por microservicio (US-111).
+# Una base de datos por microservicio (US-111) + RabbitMQ para las sagas (US-141).
 # Las contraseñas se leen de .env (copiar .env.example); no tienen valor por defecto.
 
 services:
@@ -36,8 +36,26 @@ services:
       timeout: 5s
       retries: 10
 
+  # MS Ventas (US-141): base propia LibreriaVentas; las tablas las agregan US-142 y US-148.
+  ventas-db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ventas-db
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=${VENTAS_DB_SA_PASSWORD:?Defina VENTAS_DB_SA_PASSWORD en .env}
+    ports:
+      - "1435:1433"
+    volumes:
+      - ventas_data:/var/opt/mssql
+      - ./db/ventas:/scripts:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$${MSSQL_SA_PASSWORD}\" -C -b -Q \"IF EXISTS (SELECT 1 FROM sys.databases WHERE database_id > 4 AND state_desc <> 'ONLINE') THROW 50000, 'Base en recuperación', 1; SELECT 1\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   # SQL Server no ejecuta scripts al crear el volumen (a diferencia de MySQL y Mongo).
-  # Estas dos tareas de una sola vez corren los scripts idempotentes de db/<servicio>
+  # Estas tareas de una sola vez corren los scripts idempotentes de db/<servicio>
   # cuando la base está sana. Para repetirlas: docker compose run --rm usuarios-db-init
   proveedores-db-init:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -65,6 +83,19 @@ services:
       - ./db/usuarios:/scripts:ro
     entrypoint: ["/bin/bash", "-c", "for f in /scripts/*.sql; do echo \"Ejecutando $$f\"; /opt/mssql-tools18/bin/sqlcmd -S usuarios-db -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -i \"$$f\" || exit 1; done"]
 
+  ventas-db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ventas-db-init
+    restart: "no"
+    depends_on:
+      ventas-db:
+        condition: service_healthy
+    environment:
+      - MSSQL_SA_PASSWORD=${VENTAS_DB_SA_PASSWORD:?Defina VENTAS_DB_SA_PASSWORD en .env}
+    volumes:
+      - ./db/ventas:/scripts:ro
+    entrypoint: ["/bin/bash", "-c", "for f in /scripts/*.sql; do echo \"Ejecutando $$f\"; /opt/mssql-tools18/bin/sqlcmd -S ventas-db -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -i \"$$f\" || exit 1; done"]
+
   clientes-db:
     image: mysql:8.4
     container_name: clientes-db
@@ -87,21 +118,60 @@ services:
       timeout: 5s
       retries: 10
 
+  # Replica set de un nodo (US-141): la saga necesita transacciones de varios documentos
+  # (descontar todas las líneas + outbox + mensajes procesados). Con --replSet, la imagen no
+  # puede correr docker-entrypoint-initdb.d (no hay primario todavía): los scripts de
+  # db/productos los ejecuta productos-db-init después de iniciar el replica set.
   productos-db:
     image: mongo:8.0
     container_name: productos-db
-    environment:
-      - MONGO_INITDB_DATABASE=libreria_productos
+    command: ["--replSet", "rs0", "--bind_ip_all"]
     ports:
       - "27017:27017"
     volumes:
       - productos_data:/data/db
-      - ./db/productos:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand('ping').ok === 1 ? 0 : 1)"]
       interval: 10s
       timeout: 5s
       retries: 10
+
+  # Tarea de una sola vez e idempotente: inicia el replica set rs0, espera a que haya primario
+  # y corre los scripts idempotentes de db/productos (esquema y semilla), como las tareas de SQL Server.
+  # El miembro se anuncia como localhost:27017 para que lo resuelvan los MS que corren en el host.
+  # Para repetirla: docker compose run --rm productos-db-init
+  productos-db-init:
+    image: mongo:8.0
+    container_name: productos-db-init
+    restart: "no"
+    depends_on:
+      productos-db:
+        condition: service_healthy
+    volumes:
+      - ./db/productos-init:/init:ro
+      - ./db/productos:/scripts:ro
+    entrypoint: ["/bin/bash", "-c", "url='mongodb://productos-db:27017/?directConnection=true'; mongosh --quiet \"$$url\" /init/iniciar-replica-set.js || exit 1; for f in /scripts/*.js; do echo \"Ejecutando $$f\"; mongosh --quiet \"$$url\" \"$$f\" || exit 1; done"]
+
+  # Broker de mensajes de las sagas (US-141). Consola web: http://localhost:15672
+  # El nombre de host fijo conserva los datos del nodo entre reinicios.
+  rabbitmq:
+    image: rabbitmq:3.13.7-management
+    container_name: rabbitmq
+    hostname: rabbitmq
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USUARIO:?Defina RABBITMQ_USUARIO en .env}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD:?Defina RABBITMQ_PASSWORD en .env}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
 
   # Proveedor de identidad (US-124). Importa keycloak/realm-libreria.json solo si el realm
   # no existe; los secretos y los usuarios semilla los pone «keycloak-configurar».
@@ -155,4 +225,6 @@ volumes:
   usuarios_data:
   clientes_data:
   productos_data:
+  ventas_data:
+  rabbitmq_data:
   keycloak_data:

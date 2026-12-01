@@ -17,49 +17,62 @@ public sealed class UsuariosApiAdapter : ApiClientBase, IUsuariosApi
     }
 
     public async Task<bool> SesionActivaAsync(
-        Guid keycloakId,
+        int usuarioId,
         CancellationToken cancellationToken = default)
     {
-        if (keycloakId == Guid.Empty)
+        if (usuarioId <= 0)
         {
             return false;
         }
 
         return await GetAsync<bool>(
-            $"api/usuarios/{keycloakId:D}/sesion-activa",
+            $"api/usuarios/{usuarioId}/sesion-activa",
             cancellationToken);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresAsync(
-        IEnumerable<Guid> usuarioIds,
+    public Task<IReadOnlyDictionary<int, string>> ObtenerNombresAsync(
+        IEnumerable<int> usuarioIds,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(usuarioIds);
+        var ids = usuarioIds.Where(id => id > 0).Distinct().Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        return LeerNombresAsync<int>(ids, cancellationToken);
+    }
 
-        var ids = usuarioIds
-            .Where(id => id != Guid.Empty)
-            .Distinct()
-            .ToArray();
+    public Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresPorSubAsync(
+        IEnumerable<Guid> subs,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(subs);
+        var ids = subs.Where(id => id != Guid.Empty).Distinct().Select(id => id.ToString("D"));
+        return LeerNombresAsync<Guid>(ids, cancellationToken);
+    }
 
-        if (ids.Length == 0)
+    private async Task<IReadOnlyDictionary<TId, string>> LeerNombresAsync<TId>(
+        IEnumerable<string> ids,
+        CancellationToken cancellationToken)
+        where TId : notnull
+    {
+        var lista = ids.ToArray();
+        if (lista.Length == 0)
         {
-            return new Dictionary<Guid, string>();
+            return new Dictionary<TId, string>();
         }
 
-        var query = string.Join("&", ids.Select(id => $"ids={id}"));
+        var query = string.Join("&", lista.Select(id => $"ids={id}"));
 
         try
         {
-            return await GetAsync<Dictionary<Guid, string>>(
+            return await GetAsync<Dictionary<TId, string>>(
                        $"api/usuarios/nombres?{query}",
                        cancellationToken)
-                   ?? new Dictionary<Guid, string>();
+                   ?? new Dictionary<TId, string>();
         }
         catch (ApiClientException)
         {
-            // Los nombres son informativos: si Usuarios rechaza los GUID, la página sigue
+            // Los nombres son informativos: si Usuarios rechaza los Ids, la página sigue
             // y la auditoría muestra «Usuario no disponible».
-            return new Dictionary<Guid, string>();
+            return new Dictionary<TId, string>();
         }
     }
 
@@ -110,18 +123,18 @@ public sealed class UsuariosApiAdapter : ApiClientBase, IUsuariosApi
         cancellationToken);
 
     public Task DarDeBajaUsuarioAsync(
-        Guid publicId,
+        int usuarioId,
         CancellationToken cancellationToken = default)
     {
-        if (publicId == Guid.Empty)
+        if (usuarioId <= 0)
         {
             throw new ArgumentException(
                 "El identificador del usuario es obligatorio.",
-                nameof(publicId));
+                nameof(usuarioId));
         }
 
         return DeleteAsync(
-            $"api/usuarios/{publicId:D}",
+            $"api/usuarios/{usuarioId}",
             cancellationToken);
     }
 }

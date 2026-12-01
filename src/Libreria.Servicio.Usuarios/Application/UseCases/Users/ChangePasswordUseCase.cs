@@ -36,7 +36,8 @@ public sealed class ChangePasswordUseCase : IChangePasswordUseCase
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (_currentUser.UserId is not Guid keycloakId ||
+        if (_currentUser.UserId is not int userId ||
+            _currentUser.KeycloakId is not Guid keycloakId ||
             keycloakId == Guid.Empty ||
             string.IsNullOrWhiteSpace(_currentUser.Username))
         {
@@ -66,7 +67,7 @@ public sealed class ChangePasswordUseCase : IChangePasswordUseCase
         if (cambio.IsSuccess)
         {
             // Bitácora (US-127/129): el propio usuario queda como autor de la modificación.
-            await _userRepository.RegisterPasswordChangeAsync(keycloakId);
+            await _userRepository.RegisterPasswordChangeAsync(userId);
         }
 
         return cambio;
