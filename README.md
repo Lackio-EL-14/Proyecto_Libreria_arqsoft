@@ -1,6 +1,6 @@
 # Sistema de gestión de librería
 
-Entregable de microservicios con un Front Razor Pages, un API Gateway YARP y una base de datos independiente por servicio.
+Microservicios con un Front Razor Pages, un API Gateway YARP, una base de datos independiente por servicio y una saga coreografiada sobre RabbitMQ para el proceso de venta (sprint final). Plan del sprint: [`docs/planning_sagas.md`](docs/planning_sagas.md).
 
 ## Alcance vigente
 
@@ -9,18 +9,23 @@ Entregable de microservicios con un Front Razor Pages, un API Gateway YARP y una
 | Proveedores | `src/Libreria.Servicio.Proveedores` | 5101 | SQL Server · `LibreriaProveedores` | Hexagonal |
 | Usuarios | `src/Libreria.Servicio.Usuarios` | 5102 | SQL Server · `LibreriaUsuarios` | Hexagonal |
 | Clientes | `src/Libreria.Servicio.Clientes` | 5103 | MySQL · `libreria_clientes` | Hexagonal |
-| Productos | `src/Libreria.Servicio.Productos` | 5104 | MongoDB · `libreria_productos` | Clean Architecture |
+| Productos | `src/Libreria.Servicio.Productos` | 5104 | MongoDB · `libreria_productos` (replica set `rs0`) | Clean Architecture |
+| Ventas | `src/Libreria.Servicio.Ventas` (US-142) | 5105 | SQL Server · `LibreriaVentas` (contenedor `ventas-db`, puerto 1435) | Hexagonal |
+| Reportes | `src/Libreria.Servicio.Reportes` (US-142) | 5106 | — (consulta a Ventas, Clientes y Productos) | Clean Architecture |
 | Gateway | `src/Libreria.Gateway` | 5080 | — | YARP |
 | Front | `src/Libreria.Client` | 5000 | — | Razor Pages |
 | Keycloak | contenedor `keycloak` | 8080 | Volumen `keycloak_data` · realm `libreria` | Proveedor de identidad (OIDC, JWT RS256) |
+| RabbitMQ | contenedor `rabbitmq` | 5672 · 15672 | Volumen `rabbitmq_data` | *Broker* de la saga (exchange `saga.exchange`) |
 
-El proceso principal no forma parte de este entregable. Su código previo quedó conservado en la rama remota `respaldo/ventas-entrega-final`, para retomarlo únicamente en la entrega final. En esta rama no hay orquestación distribuida ni compensaciones entre microservicios.
+Ventas y Reportes vuelven en el sprint final: los proyectos llegan con US-142. El código del entregable anterior quedó como referencia en la rama remota `respaldo/ventas-entrega-final` (Ventas) y en el tag `v3-sba` (Reportes).
 
 ## Configuración inicial
 
-1. Copiar `.env.example` como `.env` y reemplazar todos los valores `<contraseña>`.
-2. Usar la misma contraseña de `PROVEEDORES_DB_SA_PASSWORD` en la cadena `ConnectionStrings__ProveedoresDb`, y lo mismo para cada servicio.
+1. Copiar `.env.example` como `.env` y reemplazar todos los valores `<contraseña>`, `<usuario-…>` y `<secreto>`.
+2. Usar la misma contraseña de `PROVEEDORES_DB_SA_PASSWORD` en la cadena `ConnectionStrings__ProveedoresDb`, y lo mismo para cada servicio (o borrar las cadenas: `run-all.ps1` las arma solo).
 3. No subir `.env` al repositorio.
+
+Si ya tenía un `.env` del entregable anterior, agregue las variables nuevas del sprint final: `VENTAS_DB_SA_PASSWORD`, `RABBITMQ_USUARIO` y `RABBITMQ_PASSWORD`, y, si define `ConnectionStrings__ProductosDb`, agréguele `?replicaSet=rs0`.
 
 ```powershell
 Copy-Item .env.example .env
@@ -29,23 +34,50 @@ docker compose up -d
 docker compose ps
 ```
 
-MySQL (`db/clientes`) y MongoDB (`db/productos`) ejecutan sus scripts cuando el volumen se crea por primera vez. SQL Server no lo hace por sí solo: las tareas de una sola vez `proveedores-db-init` y `usuarios-db-init` corren los scripts idempotentes de `db/proveedores` y `db/usuarios` en cuanto cada base está sana. En `docker compose ps -a` deben quedar «Exited (0)». Para volver a aplicarlos sobre una base existente:
+MySQL (`db/clientes`) ejecuta sus scripts cuando el volumen se crea por primera vez. SQL Server y MongoDB no: las tareas de una sola vez `proveedores-db-init`, `usuarios-db-init`, `ventas-db-init` y `productos-db-init` corren los scripts idempotentes de `db/proveedores`, `db/usuarios`, `db/ventas` y `db/productos` en cuanto cada base está sana (MongoDB, después de iniciar el *replica set*; ver abajo). En `docker compose ps -a` deben quedar «Exited (0)». Para volver a aplicarlos sobre una base existente:
 
 ```powershell
 docker compose run --rm proveedores-db-init
 docker compose run --rm usuarios-db-init
+docker compose run --rm ventas-db-init
+docker compose run --rm productos-db-init
+```
+
+### MongoDB como replica set (transacciones de la saga)
+
+`productos-db` corre como *replica set* de un nodo (`rs0`), porque la saga descuenta el stock de todas las líneas, guarda el outbox y los mensajes procesados en **una sola transacción**. La tarea `productos-db-init` ejecuta `db/productos-init/iniciar-replica-set.js` (inicia `rs0` si hace falta y espera a que haya primario) y luego los scripts de `db/productos`. Todo es idempotente. La imagen de Mongo no puede correr `docker-entrypoint-initdb.d` con `--replSet`, porque todavía no hay primario: por eso la siembra pasó a esta tarea. El miembro se anuncia como `localhost:27017`, así que los microservicios que corren en el host usan:
+
+```
+mongodb://localhost:27017/libreria_productos?replicaSet=rs0
+```
+
+Desde otro contenedor hay que agregar `directConnection=true`. Comprobación:
+
+```powershell
+docker exec productos-db mongosh --quiet --eval 'rs.status().members.map(m => m.name + " " + m.stateStr)'
+```
+
+### RabbitMQ (*broker* de la saga)
+
+`rabbitmq` usa la imagen `rabbitmq:3.13.7-management` con el usuario y la contraseña de `RABBITMQ_USUARIO` y `RABBITMQ_PASSWORD`.
+
+- AMQP: `localhost:5672` (lo usan Ventas y Productos, sección `RabbitMQ` de su configuración; `run-all.ps1` les pasa las credenciales).
+- Consola web: `http://localhost:15672`, con las mismas credenciales. Ahí se ven el exchange `saga.exchange`, las colas `ventas.queue`, `productos.queue` y `saga.dlq`, y los mensajes en tránsito. Los declaran los propios microservicios al arrancar (US-144).
+
+```powershell
+docker exec rabbitmq rabbitmq-diagnostics -q check_port_connectivity
 ```
 
 ## Keycloak (proveedor de identidad)
 
 Keycloak corre en `http://localhost:8080`, realm `libreria`. Contrato completo: [`docs/contratos/keycloak.md`](docs/contratos/keycloak.md).
 
-**Desde cero** (borra los datos de Keycloak y de las cuatro bases):
+**Desde cero** (borra los datos de Keycloak, de las cinco bases y de RabbitMQ):
 
 ```powershell
 docker compose down -v
-docker compose up -d                 # BD + *-db-init + keycloak + keycloak-configurar
-docker compose ps -a                 # BD y keycloak «healthy»; *-db-init y keycloak-configurar «Exited (0)»
+docker compose up -d                 # BD + *-db-init + rabbitmq + keycloak + keycloak-configurar
+docker compose ps -a                 # BD, rabbitmq y keycloak «healthy»; *-db-init y keycloak-configurar «Exited (0)»
 docker compose logs keycloak-configurar
 ```
 
@@ -88,7 +120,8 @@ Usuarios de desarrollo: `admin` y `vendedor`, con las contraseñas de `KEYCLOAK_
 
 | Proceso | Variables |
 |---|---|
-| Proveedores · Usuarios · Clientes · Productos | `ConnectionStrings__<Servicio>Db`: se toma del `.env` si existe; si no, se arma con `*_DB_SA_PASSWORD` / `CLIENTES_DB_*` y los puertos de `docker-compose.yml` |
+| Proveedores · Usuarios · Clientes · Productos · Ventas | `ConnectionStrings__<Servicio>Db`: se toma del `.env` si existe; si no, se arma con `*_DB_SA_PASSWORD` / `CLIENTES_DB_*` y los puertos de `docker-compose.yml` |
+| Productos · Ventas | `RabbitMQ__Host` = `localhost`, `RabbitMQ__User` = `RABBITMQ_USUARIO`, `RabbitMQ__Password` = `RABBITMQ_PASSWORD` |
 | Usuarios | `Keycloak__ClientSecret` = `KEYCLOAK_USUARIOS_ADMIN_CLIENT_SECRET`, `Keycloak__VerificacionClientSecret` = `KEYCLOAK_USUARIOS_VERIFICACION_CLIENT_SECRET`, y `BASE_URL`/`SMTP_*` si están definidos |
 | Front | `Keycloak__ClientSecret` = `KEYCLOAK_FRONT_CLIENT_SECRET` |
 
@@ -100,34 +133,36 @@ dotnet user-secrets set "ConnectionStrings:ProveedoresDb" "Server=localhost,1433
 
 ## Levantar la solución
 
-Con las cuatro bases sanas y el `.env` completo:
+Con las bases y RabbitMQ sanos y el `.env` completo:
 
 ```powershell
 ./run-all.ps1
 ```
 
-El script compila y levanta Proveedores, Usuarios, Clientes, Productos, Gateway y Front. Para iniciar cada proceso manualmente, use una consola por comando:
+El script compila y levanta Proveedores, Usuarios, Clientes, Productos, Ventas, Reportes, Gateway y Front (Ventas y Reportes, solo si su proyecto ya existe). Para iniciar cada proceso manualmente, use una consola por comando:
 
 ```powershell
 dotnet run --project src/Libreria.Servicio.Proveedores
 dotnet run --project src/Libreria.Servicio.Usuarios
 dotnet run --project src/Libreria.Servicio.Clientes
 dotnet run --project src/Libreria.Servicio.Productos
+dotnet run --project src/Libreria.Servicio.Ventas      # desde US-142
+dotnet run --project src/Libreria.Servicio.Reportes    # desde US-142
 dotnet run --project src/Libreria.Gateway
 dotnet run --project src/Libreria.Client
 ```
 
 ## Restablecer los datos antes de la defensa
 
-Las pruebas manuales cambian los datos (altas, bajas, contraseñas). Para empezar la defensa con las 4 bases y Keycloak en su **estado semilla**:
+Las pruebas manuales cambian los datos (altas, bajas, contraseñas). Para empezar la defensa con las bases, RabbitMQ y Keycloak en su **estado semilla**:
 
 ```powershell
 # 1. Detener los procesos .NET (Ctrl+C en ./run-all.ps1).
-# 2. Borrar los volúmenes de las 4 bases y de Keycloak, y crearlos de nuevo.
+# 2. Borrar los volúmenes de las bases, RabbitMQ y Keycloak, y crearlos de nuevo.
 docker compose down -v
 docker compose up -d
-# 3. Esperar (1 a 2 minutos) hasta ver las bases y keycloak «healthy», y
-#    proveedores-db-init, usuarios-db-init y keycloak-configurar «Exited (0)».
+# 3. Esperar (1 a 2 minutos) hasta ver las bases, rabbitmq y keycloak «healthy», y
+#    proveedores-db-init, usuarios-db-init, ventas-db-init, productos-db-init y keycloak-configurar «Exited (0)».
 docker compose ps -a
 docker compose logs keycloak-configurar     # termina con «Listo: realm libreria configurado.»
 # 4. Volver a levantar la solución.
