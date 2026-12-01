@@ -16,8 +16,6 @@
     credenciales de RabbitMQ y el secreto de Keycloak que necesita cada proceso.
     Nada se imprime en pantalla.
 
-    Ventas y Reportes se arrancan solo si su proyecto ya existe en src/ (llegan en US-142).
-
 .PARAMETER SinCompilar
     No ejecuta `dotnet build` antes de arrancar (úsalo si acabas de compilar).
 
@@ -91,9 +89,6 @@ $proyectos = @(
     @{ Nombre = 'Front';     Proyecto = 'src/Libreria.Client';             Url = 'http://localhost:5000/'
        Variables = @{ 'Keycloak__ClientSecret' = $entorno['KEYCLOAK_FRONT_CLIENT_SECRET'] } }
 )
-
-# Ventas y Reportes vuelven en US-142: mientras su proyecto no exista, no se arrancan.
-$proyectos = @($proyectos | Where-Object { Test-Path (Join-Path $PSScriptRoot $_.Proyecto) })
 
 $usuarios = $proyectos | Where-Object { $_.Nombre -eq 'Usuarios' }
 
