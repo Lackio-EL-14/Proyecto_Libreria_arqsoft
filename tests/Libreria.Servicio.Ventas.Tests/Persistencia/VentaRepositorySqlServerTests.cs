@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Libreria.Servicio.Ventas.Application.Models.Ventas;
 using Libreria.Servicio.Ventas.Domain;
 using Libreria.Servicio.Ventas.Domain.Entities;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
@@ -54,6 +55,23 @@ public sealed class VentaRepositorySqlServerTests
         {
             await LimpiarAsync(solicitudId);
         }
+    }
+
+    [VentasDbFact]
+    public async Task Listar_aplica_rango_estado_y_orden_en_sql_server()
+    {
+        var repositorio = RepositorioLectura();
+
+        var ventas = await repositorio.ListarAsync(new FiltroVentas(
+            new DateOnly(2026, 11, 25),
+            new DateOnly(2026, 11, 26),
+            EstadoVenta.Completada,
+            OrdenVentas.Total,
+            Descendente: false));
+
+        Assert.Equal([2, 1], ventas.Select(v => v.Id));
+        Assert.All(ventas, venta => Assert.Equal("Completada", venta.Estado));
+        Assert.True(ventas[0].Total < ventas[1].Total);
     }
 
     private static async Task EnTransaccionAsync(

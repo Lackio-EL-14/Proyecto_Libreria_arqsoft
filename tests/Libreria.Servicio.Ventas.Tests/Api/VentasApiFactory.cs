@@ -1,8 +1,11 @@
+using Libreria.Servicio.Ventas.Application.Factories;
+using Libreria.Servicio.Ventas.Tests.Fakes;
 using Libreria.Servicio.Ventas.Tests.Seguridad;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Libreria.Servicio.Ventas.Tests.Api;
 
@@ -29,6 +32,10 @@ public sealed class VentasApiFactory : WebApplicationFactory<Program>
         builder.ConfigureTestServices(servicios =>
         {
             servicios.UsarJwtDePrueba();
+            servicios.RemoveAll<VentaRepositoryFactory>();
+            servicios.AddSingleton<VentaRepositoryFalso>();
+            servicios.AddSingleton<VentaRepositoryFactory>(sp =>
+                new VentaRepositoryFactoryFalsa(sp.GetRequiredService<VentaRepositoryFalso>()));
             servicios.AddControllers().AddApplicationPart(typeof(ControladorDePrueba).Assembly);
         });
     }
