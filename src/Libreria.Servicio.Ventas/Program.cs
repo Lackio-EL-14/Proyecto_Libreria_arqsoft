@@ -1,7 +1,10 @@
 using Libreria.Servicio.Ventas.Application.Ports.Secondary;
 using Libreria.Servicio.Ventas.Application.Factories;
 using Libreria.Servicio.Ventas.Application.Facades;
+using Libreria.Servicio.Ventas.Application.Manejadores;
+using Libreria.Servicio.Ventas.Application.Models.Mensajeria.Eventos;
 using Libreria.Servicio.Ventas.Application.Ports.Primary;
+using Libreria.Servicio.Ventas.Application.UseCases.Ventas;
 using Libreria.Servicio.Ventas.Controllers.Comun;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
 using Libreria.Servicio.Ventas.Infrastructure.Factories;
@@ -52,6 +55,14 @@ builder.Services.AddScoped<IVentaConsultasFacade, VentaConsultasFacade>();
 // 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
 //    de evento se registra como IManejadorEvento (US-150).
 builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: "ventas.queue");
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockDescontado>, CompletarVentaSagaUseCase>();
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockRechazado>, RechazarVentaSagaUseCase>();
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockRestaurado>, ConfirmarAnulacionVentaSagaUseCase>();
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockRestauracionFallida>, RegistrarRestauracionFallidaSagaUseCase>();
+builder.Services.AddScoped<IManejadorEvento, StockDescontadoManejador>();
+builder.Services.AddScoped<IManejadorEvento, StockRechazadoManejador>();
+builder.Services.AddScoped<IManejadorEvento, StockRestauradoManejador>();
+builder.Services.AddScoped<IManejadorEvento, StockRestauracionFallidaManejador>();
 
 // 5. Usuario actual de la bitácora: en HTTP sale del claim usuario_id del JWT; dentro de la saga,
 //    del usuarioId del evento (quien inició la operación).
