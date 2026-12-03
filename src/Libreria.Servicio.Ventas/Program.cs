@@ -1,6 +1,8 @@
 using Libreria.Servicio.Ventas.Application.Ports.Secondary;
+using Libreria.Servicio.Ventas.Application.Factories;
 using Libreria.Servicio.Ventas.Controllers.Comun;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
+using Libreria.Servicio.Ventas.Infrastructure.Factories;
 using Libreria.Servicio.Ventas.Infrastructure.Mensajeria;
 using Libreria.Servicio.Ventas.Infrastructure.Seguridad;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -42,6 +44,7 @@ builder.Services.AddScoped<IDbConnectionFactory, SqlConnectionFactory>();
 // transacción. Los repositorios piden sus comandos a SesionSql.CrearComando().
 builder.Services.AddScoped<SesionSql>();
 builder.Services.AddScoped<IUnidadDeTrabajo, UnidadDeTrabajoSql>();
+builder.Services.AddScoped<VentaRepositoryFactory, SqlVentaRepositoryFactory>();
 
 // 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
 //    de evento se registra como IManejadorEvento (US-150).
