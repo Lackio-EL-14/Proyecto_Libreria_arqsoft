@@ -104,7 +104,7 @@ internal sealed class VentaRepositoryFalso : IVentaRepository
     public Task<bool> ActualizarEstadoAsync(
         Venta venta,
         CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("El doble de consulta no modifica ventas.");
+        Task.FromResult(true);
 
     private static Venta CrearVenta(
         int id,
