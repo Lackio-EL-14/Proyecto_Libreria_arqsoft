@@ -51,6 +51,7 @@ builder.Services.AddScoped<SesionSql>();
 builder.Services.AddScoped<IUnidadDeTrabajo, UnidadDeTrabajoSql>();
 builder.Services.AddScoped<VentaRepositoryFactory, SqlVentaRepositoryFactory>();
 builder.Services.AddScoped<IVentaConsultasFacade, VentaConsultasFacade>();
+builder.Services.AddScoped<IAnularVentaUseCase, AnularVentaUseCase>();
 
 // 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
 //    de evento se registra como IManejadorEvento (US-150).

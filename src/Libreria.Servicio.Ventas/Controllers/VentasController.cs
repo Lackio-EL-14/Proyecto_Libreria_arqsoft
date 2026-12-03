@@ -13,10 +13,14 @@ namespace Libreria.Servicio.Ventas.Controllers;
 public sealed class VentasController : ControllerBase
 {
     private readonly IVentaConsultasFacade _consultas;
+    private readonly IAnularVentaUseCase _anularVenta;
 
-    public VentasController(IVentaConsultasFacade consultas)
+    public VentasController(
+        IVentaConsultasFacade consultas,
+        IAnularVentaUseCase anularVenta)
     {
         _consultas = consultas;
+        _anularVenta = anularVenta;
     }
 
     [HttpGet]
@@ -51,5 +55,18 @@ public sealed class VentasController : ControllerBase
     {
         var resultado = await _consultas.ObtenerComprobanteAsync(id, cancellationToken);
         return resultado.AActionResult(comprobante => Ok(comprobante));
+    }
+
+    [HttpPost("{id:int}/anular")]
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    public async Task<IActionResult> Anular(
+        int id,
+        [FromBody] AnularVentaInput? input,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _anularVenta.EjecutarAsync(id, input, cancellationToken);
+        return resultado.AActionResult(iniciada => StatusCode(
+            StatusCodes.Status202Accepted,
+            iniciada));
     }
 }
