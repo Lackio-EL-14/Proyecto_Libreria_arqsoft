@@ -1,5 +1,7 @@
 using Libreria.Servicio.Ventas.Application.Ports.Secondary;
 using Libreria.Servicio.Ventas.Application.Factories;
+using Libreria.Servicio.Ventas.Application.Facades;
+using Libreria.Servicio.Ventas.Application.Ports.Primary;
 using Libreria.Servicio.Ventas.Controllers.Comun;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
 using Libreria.Servicio.Ventas.Infrastructure.Factories;
@@ -45,6 +47,7 @@ builder.Services.AddScoped<IDbConnectionFactory, SqlConnectionFactory>();
 builder.Services.AddScoped<SesionSql>();
 builder.Services.AddScoped<IUnidadDeTrabajo, UnidadDeTrabajoSql>();
 builder.Services.AddScoped<VentaRepositoryFactory, SqlVentaRepositoryFactory>();
+builder.Services.AddScoped<IVentaConsultasFacade, VentaConsultasFacade>();
 
 // 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
 //    de evento se registra como IManejadorEvento (US-150).

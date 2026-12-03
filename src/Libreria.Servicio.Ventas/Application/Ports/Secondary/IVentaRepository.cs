@@ -1,3 +1,4 @@
+using Libreria.Servicio.Ventas.Application.Models.Ventas;
 using Libreria.Servicio.Ventas.Domain.Entities;
 
 namespace Libreria.Servicio.Ventas.Application.Ports.Secondary;
@@ -13,6 +14,11 @@ public interface IVentaRepository
 
     Task<Venta?> ObtenerPorIdAsync(int ventaId, CancellationToken cancellationToken = default);
     Task<Venta?> ObtenerPorSolicitudIdAsync(Guid solicitudId, CancellationToken cancellationToken = default);
+
+    /// <summary>Lista una proyección por venta aplicando filtros y orden en la base de datos.</summary>
+    Task<IReadOnlyList<VentaResumen>> ListarAsync(
+        FiltroVentas filtro,
+        CancellationToken cancellationToken = default);
 
     /// <summary>Lee y bloquea la fila dentro de la unidad de trabajo activa para cambiar su estado.</summary>
     Task<Venta?> ObtenerPorIdParaActualizarAsync(int ventaId, CancellationToken cancellationToken = default);
