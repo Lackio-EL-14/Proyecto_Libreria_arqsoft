@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Libreria.Servicio.Ventas.Application.Models.Ventas;
 using Libreria.Servicio.Ventas.Application.Ports.Secondary;
 using Libreria.Servicio.Ventas.Domain.Entities;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
@@ -107,6 +108,62 @@ public sealed class VentaRepository : IVentaRepository
         await using var conexion = _conexiones.CreateConnection();
         return await CargarAsync(
             () => conexion.CreateCommand(), "v.SolicitudId", solicitudId, DbType.Guid, false, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<VentaResumen>> ListarAsync(
+        FiltroVentas filtro,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(filtro);
+        var ventas = new List<VentaResumen>();
+        await using var conexion = _conexiones.CreateConnection();
+        await using var comando = conexion.CreateCommand();
+        var consulta = """
+            SELECT v.VentaId, v.FechaCreacion, v.ClienteId, v.ClienteCiNit,
+                   v.ClienteRazonSocial, v.Total, v.Estado, v.VendedorIniciales
+            FROM dbo.Venta v
+            WHERE 1 = 1
+            """;
+
+        if (filtro.Desde.HasValue)
+        {
+            consulta += " AND v.FechaCreacion >= @Desde";
+            Agregar(comando, "@Desde", filtro.Desde.Value.ToDateTime(TimeOnly.MinValue), DbType.DateTime2);
+        }
+        if (filtro.Hasta.HasValue)
+        {
+            consulta += " AND v.FechaCreacion <= @Hasta";
+            Agregar(comando, "@Hasta", filtro.Hasta.Value.ToDateTime(TimeOnly.MaxValue), DbType.DateTime2);
+        }
+        if (filtro.Estado.HasValue)
+        {
+            consulta += " AND v.Estado = @Estado";
+            Agregar(comando, "@Estado", filtro.Estado.Value.ToString(), DbType.String, 20);
+        }
+
+        var columnaOrden = filtro.Orden switch
+        {
+            OrdenVentas.Total => "v.Total",
+            OrdenVentas.Cliente => "v.ClienteRazonSocial",
+            _ => "v.FechaCreacion"
+        };
+        var direccion = filtro.Descendente ? "DESC" : "ASC";
+        comando.CommandText = consulta + $" ORDER BY {columnaOrden} {direccion}, v.VentaId {direccion};";
+
+        await using var lector = await comando.ExecuteReaderAsync(cancellationToken);
+        while (await lector.ReadAsync(cancellationToken))
+        {
+            ventas.Add(new VentaResumen(
+                lector.GetInt32(lector.GetOrdinal("VentaId")),
+                FechaUtc(lector, "FechaCreacion"),
+                lector.GetInt32(lector.GetOrdinal("ClienteId")),
+                lector.GetString(lector.GetOrdinal("ClienteCiNit")),
+                lector.GetString(lector.GetOrdinal("ClienteRazonSocial")),
+                lector.GetDecimal(lector.GetOrdinal("Total")),
+                lector.GetString(lector.GetOrdinal("Estado")),
+                lector.GetString(lector.GetOrdinal("VendedorIniciales"))));
+        }
+        return ventas;
     }
 
     public Task<Venta?> ObtenerPorIdParaActualizarAsync(
