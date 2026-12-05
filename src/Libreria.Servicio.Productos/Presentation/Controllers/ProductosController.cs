@@ -9,8 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Libreria.Servicio.Productos.Presentation.Controllers;
 
 [ApiController]
-// US-126: solo el Administrador gestiona el inventario.
-[Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+// US-155: permisos específicos por operación.
+[Authorize]
 [Route("api/productos")]
 public sealed class ProductosController : ControllerBase
 {
@@ -21,6 +21,8 @@ public sealed class ProductosController : ControllerBase
     private readonly CrearProductoUseCase _crear;
     private readonly ActualizarProductoUseCase _actualizar;
     private readonly CambiarEstadoProductoUseCase _cambiarEstado;
+    private readonly BuscarProductosUseCase _buscar;
+    private readonly ObtenerProductosParaVentaUseCase _paraVenta;
 
     public ProductosController(
         ObtenerListadoProductosUseCase listar,
@@ -29,7 +31,9 @@ public sealed class ProductosController : ControllerBase
         ObtenerProductoEdicionUseCase obtenerEdicion,
         CrearProductoUseCase crear,
         ActualizarProductoUseCase actualizar,
-        CambiarEstadoProductoUseCase cambiarEstado)
+        CambiarEstadoProductoUseCase cambiarEstado,
+        BuscarProductosUseCase buscar,
+        ObtenerProductosParaVentaUseCase paraVenta)
     {
         _listar = listar;
         _formulario = formulario;
@@ -38,9 +42,32 @@ public sealed class ProductosController : ControllerBase
         _crear = crear;
         _actualizar = actualizar;
         _cambiarEstado = cambiarEstado;
+        _buscar = buscar;
+        _paraVenta = paraVenta;
+    }
+
+    [Authorize(Policy = SeguridadJwtExtensions.ConsultaProductosVenta)]
+    [HttpGet("buscar")]
+    public async Task<IActionResult> Buscar(
+        [FromQuery] string? termino)
+    {
+        var resultado = await _buscar.EjecutarAsync(termino);
+
+        return Ok(resultado);
+    }
+
+    [Authorize(Policy = SeguridadJwtExtensions.ConsultaProductosVenta)]
+    [HttpGet("para-venta")]
+    public async Task<IActionResult> ObtenerParaVenta(
+        [FromQuery] string? ids)
+    {
+        var resultado = await _paraVenta.EjecutarAsync(ids);
+
+        return resultado.AActionResult(Ok);
     }
 
     // Front Productos: listado + filtros + ordenación (orden=nombre|categoria|marca|perecedero|estado|stock|precio|costo).
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpGet]
     public async Task<IActionResult> Listar(
         [FromQuery] string? busqueda,
@@ -80,6 +107,7 @@ public sealed class ProductosController : ControllerBase
         return Ok(resultado);
     }
 
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpGet("formulario")]
     public async Task<IActionResult> ObtenerFormulario()
     {
@@ -87,6 +115,7 @@ public sealed class ProductosController : ControllerBase
         return Ok(resultado);
     }
 
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpGet("{id}")]
     public async Task<IActionResult> Obtener(string id)
     {
@@ -96,6 +125,7 @@ public sealed class ProductosController : ControllerBase
         return resultado.AActionResult(Ok);
     }
 
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpGet("{id}/edicion")]
     public async Task<IActionResult> ObtenerEdicion(string id)
     {
@@ -105,6 +135,7 @@ public sealed class ProductosController : ControllerBase
         return resultado.AActionResult(Ok);
     }
 
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpPost]
     public async Task<IActionResult> Crear(
         [FromBody] ProductoInput input)
@@ -119,6 +150,7 @@ public sealed class ProductosController : ControllerBase
                 new { id }));
     }
 
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpPut("{id}")]
     public async Task<IActionResult> Actualizar(
         string id,
@@ -133,6 +165,7 @@ public sealed class ProductosController : ControllerBase
     }
 
     // Ruta histórica que ya consume el Front.
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpPatch("{id}/baja")]
     public async Task<IActionResult> DarDeBaja(string id)
     {
@@ -145,6 +178,7 @@ public sealed class ProductosController : ControllerBase
     }
 
     // Permite también reactivación sin cambiar la ruta /baja existente.
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpPatch("{id}/estado")]
     public async Task<IActionResult> CambiarEstado(
         string id,

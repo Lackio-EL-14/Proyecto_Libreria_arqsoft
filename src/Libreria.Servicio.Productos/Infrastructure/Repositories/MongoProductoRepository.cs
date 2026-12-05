@@ -21,6 +21,44 @@ public sealed class MongoProductoRepository : IProductoRepository
         _usuarioActual = usuarioActual;
     }
 
+    public async Task<IReadOnlyList<Producto>> BuscarDisponiblesAsync(
+        string termino)
+    {
+        var filtros = Builders<Producto>.Filter;
+
+        var filtro =
+            filtros.Eq(producto => producto.Estado, true)
+            & filtros.Gt(producto => producto.Stock, 0);
+
+        if (!string.IsNullOrWhiteSpace(termino))
+        {
+            var regex = new BsonRegularExpression(
+                Regex.Escape(termino),
+                "i");
+
+            filtro &= filtros.Regex(
+                producto => producto.Nombre,
+                regex);
+        }
+
+        return await _context.Productos
+            .Find(filtro)
+            .SortBy(producto => producto.Nombre)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Producto>> ObtenerPorIdsAsync(
+        IReadOnlyCollection<string> ids)
+    {
+        var filtro = Builders<Producto>.Filter.In(
+            producto => producto.Id,
+            ids);
+
+        return await _context.Productos
+            .Find(filtro)
+            .ToListAsync();
+    }
+
     public async Task<IReadOnlyList<Producto>> ObtenerActivasAsync(
         string? busqueda = null)
     {
