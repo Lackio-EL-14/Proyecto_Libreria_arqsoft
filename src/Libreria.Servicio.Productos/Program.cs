@@ -1,3 +1,4 @@
+using Libreria.Servicio.Productos.Application.UseCases.Stock;
 using Libreria.Servicio.Productos.Application.Abstractions;
 using Libreria.Servicio.Productos.Infrastructure.Seguridad;
 using Libreria.Servicio.Productos.Infrastructure.Mongo;
@@ -43,6 +44,16 @@ builder.Services.AddSingleton<MongoContext>();
 // Repositorios Mongo: adaptadores de salida de Clean Architecture.
 builder.Services.AddScoped<IProductoRepository, MongoProductoRepository>();
 
+// US-153: operaciones transaccionales de stock.
+builder.Services.AddScoped<IStockRepository, MongoStockRepository>();
+
+builder.Services.AddScoped<
+    IMovimientoStockRepository,
+    MongoMovimientoStockRepository>();
+
+builder.Services.AddScoped<DescontarStockVentaUseCase>();
+builder.Services.AddScoped<RestaurarStockVentaUseCase>();
+
 builder.Services.AddScoped<
     ICatalogoProductoRepository,
     MongoCatalogoProductoRepository>();
@@ -70,6 +81,8 @@ builder.Services.AddScoped<
 
 
 builder.Services.AddScoped<ObtenerListadoProductosUseCase>();
+builder.Services.AddScoped<BuscarProductosUseCase>();
+builder.Services.AddScoped<ObtenerProductosParaVentaUseCase>();
 builder.Services.AddScoped<ObtenerDetalleProductoUseCase>();
 
 builder.Services.AddScoped<

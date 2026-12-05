@@ -1,6 +1,6 @@
-using Libreria.Servicio.Clientes.Domain;
 using Libreria.Servicio.Clientes.Application.Models;
 using Libreria.Servicio.Clientes.Application.Validators;
+using Libreria.Servicio.Clientes.Domain;
 using Libreria.Servicio.Clientes.Tests.Fakes;
 
 namespace Libreria.Servicio.Clientes.Tests.Clientes;
@@ -16,13 +16,18 @@ public class ClienteValidatorTests
     }
 
     [Fact]
-    public void Normalizar_recorta_y_compacta_espacios_y_vacia_el_correo_en_blanco()
+    public void Normalizar_collapses_spaces_tabs_and_nbsp_across_all_fields()
     {
-        var input = new ClienteInput { CiNit = "  123 ", RazonSocial = "  Juan   Pérez  ", Correo = "   " };
+        var input = new ClienteInput
+        {
+            CiNit = "  123\t\u00A0456  ",
+            RazonSocial = "  Juan\t  Pérez\u00A0 ",
+            Correo = "   \t  "
+        };
 
         _validador.Normalizar(input);
 
-        Assert.Equal("123", input.CiNit);
+        Assert.Equal("123 456", input.CiNit);
         Assert.Equal("Juan Pérez", input.RazonSocial);
         Assert.Null(input.Correo);
     }
@@ -84,7 +89,7 @@ public class ClienteValidatorTests
     {
         var propio = _repositorio.Agregar("123", "Juan");
 
-        var resultado = await _validador.ValidarAsync(Input("123", "Juan Carlos"), propio.PublicId);
+        var resultado = await _validador.ValidarAsync(Input("123", "Juan Carlos"), propio.ClienteId);
 
         Assert.True(resultado.EsExito);
     }

@@ -13,6 +13,37 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
         _productos.Add(producto);
     }
 
+    public Task<IReadOnlyList<Producto>> BuscarDisponiblesAsync(
+        string termino)
+    {
+        IEnumerable<Producto> consulta = _productos.Where(
+            producto => producto.Estado && producto.Stock > 0);
+
+        if (!string.IsNullOrWhiteSpace(termino))
+        {
+            consulta = consulta.Where(producto =>
+                producto.Nombre.Contains(
+                    termino,
+                    StringComparison.OrdinalIgnoreCase));
+        }
+
+        return Task.FromResult<IReadOnlyList<Producto>>(
+            consulta
+                .OrderBy(producto => producto.Nombre, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    public Task<IReadOnlyList<Producto>> ObtenerPorIdsAsync(
+        IReadOnlyCollection<string> ids)
+    {
+        var identificadores = ids.ToHashSet(StringComparer.Ordinal);
+
+        return Task.FromResult<IReadOnlyList<Producto>>(
+            _productos
+                .Where(producto => identificadores.Contains(producto.Id))
+                .ToList());
+    }
+
     public Task<IReadOnlyList<Producto>> ObtenerActivasAsync(
         string? busqueda = null)
     {

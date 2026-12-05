@@ -5,10 +5,6 @@ using Libreria.Servicio.Clientes.Tests.Fakes;
 
 namespace Libreria.Servicio.Clientes.Tests.Api;
 
-/// <summary>
-/// Contrato HTTP de US-115 (sección 6.6) sobre el pipeline real de ASP.NET:
-/// rutas, enlace de parámetros, códigos de estado y forma del JSON.
-/// </summary>
 public sealed class ClientesApiTests : IDisposable
 {
     private readonly ClientesApiFactory _fabrica = ClientesApiFactory.ConRepositorioEnMemoria();
@@ -27,21 +23,20 @@ public sealed class ClientesApiTests : IDisposable
         _fabrica.Dispose();
     }
 
-    // ---------- POST api/clientes (Insert) ----------
-
     [Fact]
     public async Task Alta_valida_devuelve_201_con_Location_y_el_cliente_creado()
     {
         var respuesta = await _http.PostAsJsonAsync("api/clientes",
-            new { ciNit = " 7654321 ", razonSocial = "Ana  Rojas", correo = "ana@correo.bo" });
+            new { ciNit = " 7654321 ", razonSocial = "  Juan\t  Pérez  ", correo = "ana@correo.bo" });
 
         Assert.Equal(HttpStatusCode.Created, respuesta.StatusCode);
         var json = await Json(respuesta);
         Assert.Equal("7654321", json.GetProperty("ciNit").GetString());
-        Assert.Equal("Ana Rojas", json.GetProperty("razonSocial").GetString());
-        var publicId = json.GetProperty("publicId").GetGuid();
+        Assert.Equal("Juan Pérez", json.GetProperty("razonSocial").GetString());
+        var id = json.GetProperty("id").GetInt32();
 
-        Assert.EndsWith($"/api/clientes/{publicId}", respuesta.Headers.Location!.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.True(id > 0);
+        Assert.EndsWith($"/api/clientes/{id}", respuesta.Headers.Location!.ToString(), StringComparison.OrdinalIgnoreCase);
         var creado = Assert.Single(Repositorio.Clientes);
         Assert.Equal(ClienteRepositoryFalso.UsuarioPrueba, creado.UsuarioCreacionId);
         Assert.True(creado.Estado);
@@ -103,7 +98,6 @@ public sealed class ClientesApiTests : IDisposable
     [Fact]
     public async Task Alta_con_campos_nulos_devuelve_400_con_los_mensajes_del_validador()
     {
-        // US-116: el Front envía null cuando el usuario deja un campo vacío.
         var respuesta = await _http.PostAsJsonAsync("api/clientes",
             new { ciNit = (string?)null, razonSocial = (string?)null, correo = "malo" });
 
@@ -113,8 +107,6 @@ public sealed class ClientesApiTests : IDisposable
         Assert.Equal("La razón social es obligatoria.", errores.GetProperty("RazonSocial")[0].GetString());
         Assert.Equal("Ingrese un correo electrónico válido.", errores.GetProperty("Correo")[0].GetString());
     }
-
-    // ---------- GET api/clientes, GET api/clientes/{publicId} (Select) ----------
 
     [Fact]
     public async Task Listado_sin_estado_devuelve_solo_activos()
@@ -150,15 +142,17 @@ public sealed class ClientesApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Listado_no_expone_el_id_numerico()
+    public async Task Listado_exposes_pure_int_id_and_int_audit()
     {
         Repositorio.Agregar("9999999", "Universidad Mayor");
 
         var cliente = (await _http.GetFromJsonAsync<JsonElement>("api/clientes"))[0];
 
+        Assert.True(cliente.TryGetProperty("id", out var id));
+        Assert.True(id.GetInt32() > 0);
+        Assert.True(cliente.TryGetProperty("usuarioCreacionId", out var usuarioId));
+        Assert.Equal(ClienteRepositoryFalso.UsuarioPrueba, usuarioId.GetInt32());
         Assert.False(cliente.TryGetProperty("clienteId", out _));
-        Assert.True(cliente.TryGetProperty("publicId", out _));
-        Assert.True(cliente.TryGetProperty("usuarioCreacionId", out _));
     }
 
     [Fact]
@@ -166,28 +160,26 @@ public sealed class ClientesApiTests : IDisposable
     {
         var cliente = Repositorio.Agregar("9999999", "Universidad Mayor", correo: "compras@um.edu.bo");
 
-        var encontrado = await _http.GetFromJsonAsync<JsonElement>($"api/clientes/{cliente.PublicId}");
-        var noExiste = await _http.GetAsync($"api/clientes/{Guid.NewGuid()}");
+        var encontrado = await _http.GetFromJsonAsync<JsonElement>($"api/clientes/{cliente.ClienteId}");
+        var noExiste = await _http.GetAsync("api/clientes/999");
 
         Assert.Equal("compras@um.edu.bo", encontrado.GetProperty("correo").GetString());
         Assert.Equal(HttpStatusCode.NotFound, noExiste.StatusCode);
         Assert.Equal("El cliente no existe.", (await Json(noExiste)).GetProperty("detail").GetString());
     }
 
-    // ---------- PUT api/clientes/{publicId} (Update) ----------
-
     [Fact]
     public async Task Editar_valido_devuelve_200_y_registra_quien_modifico()
     {
         var cliente = Repositorio.Agregar("9999999", "Universidad Mayor");
 
-        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{cliente.PublicId}",
+        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{cliente.ClienteId}",
             new { ciNit = "9999998", razonSocial = "Universidad Mayor de San Andrés", correo = "um@um.edu.bo" });
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
         var json = await Json(respuesta);
         Assert.Equal("9999998", json.GetProperty("ciNit").GetString());
-        Assert.Equal(ClienteRepositoryFalso.UsuarioPrueba, json.GetProperty("usuarioModificacionId").GetGuid());
+        Assert.Equal(ClienteRepositoryFalso.UsuarioPrueba, json.GetProperty("usuarioModificacionId").GetInt32());
     }
 
     [Fact]
@@ -196,11 +188,11 @@ public sealed class ClientesApiTests : IDisposable
         Repositorio.Agregar("9999999", "Universidad Mayor");
         var otro = Repositorio.Agregar("4567890", "María Quispe");
 
-        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{otro.PublicId}",
+        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{otro.ClienteId}",
             new { ciNit = "9999999", razonSocial = "María Quispe" });
 
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
-        Assert.Equal("4567890", Repositorio.Clientes.Single(c => c.PublicId == otro.PublicId).CiNit);
+        Assert.Equal("4567890", Repositorio.Clientes.Single(c => c.ClienteId == otro.ClienteId).CiNit);
     }
 
     [Fact]
@@ -208,7 +200,7 @@ public sealed class ClientesApiTests : IDisposable
     {
         var cliente = Repositorio.Agregar("9999999", "Universidad Mayor");
 
-        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{cliente.PublicId}",
+        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{cliente.ClienteId}",
             new { ciNit = "9999999", razonSocial = "Universidad Mayor (central)" });
 
         Assert.Equal(HttpStatusCode.OK, respuesta.StatusCode);
@@ -219,7 +211,7 @@ public sealed class ClientesApiTests : IDisposable
     [InlineData(true, HttpStatusCode.NotFound)]
     public async Task Editar_invalido_o_inexistente(bool inexistente, HttpStatusCode esperado)
     {
-        var id = inexistente ? Guid.NewGuid() : Repositorio.Agregar("9999999", "Universidad Mayor").PublicId;
+        var id = inexistente ? 999 : Repositorio.Agregar("9999999", "Universidad Mayor").ClienteId;
         object cuerpo = inexistente
             ? new { ciNit = "1", razonSocial = "X" }
             : new { ciNit = "", razonSocial = "" };
@@ -234,29 +226,27 @@ public sealed class ClientesApiTests : IDisposable
     {
         var cliente = Repositorio.Agregar("1234567", "Juan Pérez", estado: false);
 
-        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{cliente.PublicId}",
+        var respuesta = await _http.PutAsJsonAsync($"api/clientes/{cliente.ClienteId}",
             new { ciNit = "1234567", razonSocial = "Juan Pérez Rojas" });
 
         Assert.Equal(HttpStatusCode.Conflict, respuesta.StatusCode);
     }
-
-    // ---------- PATCH api/clientes/{publicId}/estado (Delete lógico) ----------
 
     [Fact]
     public async Task Baja_logica_conserva_la_fila_lo_saca_del_listado_activo_y_se_puede_reactivar()
     {
         var cliente = Repositorio.Agregar("9999999", "Universidad Mayor");
 
-        var baja = await _http.PatchAsJsonAsync($"api/clientes/{cliente.PublicId}/estado", new { activo = false });
+        var baja = await _http.PatchAsJsonAsync($"api/clientes/{cliente.ClienteId}/estado", new { activo = false });
         var activos = await _http.GetFromJsonAsync<JsonElement>("api/clientes");
-        var detalle = await _http.GetFromJsonAsync<JsonElement>($"api/clientes/{cliente.PublicId}");
+        var detalle = await _http.GetFromJsonAsync<JsonElement>($"api/clientes/{cliente.ClienteId}");
 
         Assert.Equal(HttpStatusCode.NoContent, baja.StatusCode);
         Assert.Empty(activos.EnumerateArray());
         Assert.False(detalle.GetProperty("estado").GetBoolean());
         Assert.Single(Repositorio.Clientes);
 
-        var reactivar = await _http.PatchAsJsonAsync($"api/clientes/{cliente.PublicId}/estado", new { activo = true });
+        var reactivar = await _http.PatchAsJsonAsync($"api/clientes/{cliente.ClienteId}/estado", new { activo = true });
         var otraVez = await _http.GetFromJsonAsync<JsonElement>("api/clientes");
 
         Assert.Equal(HttpStatusCode.NoContent, reactivar.StatusCode);
@@ -268,7 +258,7 @@ public sealed class ClientesApiTests : IDisposable
     {
         var cliente = Repositorio.Agregar("9999999", "Universidad Mayor");
 
-        var respuesta = await _http.PatchAsJsonAsync($"api/clientes/{cliente.PublicId}/estado", new { });
+        var respuesta = await _http.PatchAsJsonAsync($"api/clientes/{cliente.ClienteId}/estado", new { });
 
         Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
         Assert.True(Repositorio.Clientes.Single().Estado);
@@ -277,15 +267,25 @@ public sealed class ClientesApiTests : IDisposable
     [Fact]
     public async Task Cambiar_estado_de_un_cliente_inexistente_devuelve_404()
     {
-        var respuesta = await _http.PatchAsJsonAsync($"api/clientes/{Guid.NewGuid()}/estado", new { activo = false });
+        var respuesta = await _http.PatchAsJsonAsync("api/clientes/999/estado", new { activo = false });
 
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
     }
 
-    [Fact]
-    public async Task Un_id_que_no_es_GUID_no_llega_al_controlador()
+    [Theory]
+    [InlineData("api/clientes/0")]
+    [InlineData("api/clientes/-1")]
+    public async Task Non_positive_id_returns_400(string route)
     {
-        var respuesta = await _http.GetAsync("api/clientes/123");
+        var respuesta = await _http.GetAsync(route);
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Non_integer_id_does_not_match_route_and_returns_404()
+    {
+        var respuesta = await _http.GetAsync("api/clientes/no-es-entero");
 
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
     }

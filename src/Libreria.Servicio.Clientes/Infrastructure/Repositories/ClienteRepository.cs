@@ -1,24 +1,27 @@
-using System.Data;
 using System.Data.Common;
 using Libreria.Servicio.Clientes.Application.Models;
 using Libreria.Servicio.Clientes.Application.Ports.Secondary;
 using Libreria.Servicio.Clientes.Domain;
-using MySqlConnector;
 using Libreria.Servicio.Clientes.Infrastructure.Connection;
+using MySqlConnector;
 
 namespace Libreria.Servicio.Clientes.Infrastructure.Repositories;
 
-/// <summary>
-/// Adapter: implementa el puerto <see cref="IClienteRepository"/> sobre MySQL 8.
-/// Traduce el error 1062 (clave única repetida) a <see cref="ValorDuplicadoException"/>.
-/// </summary>
 public class ClienteRepository : IClienteRepository
 {
-    private const string RestriccionCiNit = "UQ_Cliente_CiNit";
+    private const string CiNitConstraint = "UQ_Cliente_CiNit";
 
-    private const string ColumnasCliente = @"
-            ClienteId, PublicId, CiNit, RazonSocial, Correo, Estado,
+    private const string ClientColumns = @"
+            ClienteId, CiNit, RazonSocial, Correo, Estado,
             FechaCreacion, UsuarioCreacionId, FechaModificacion, UsuarioModificacionId";
+
+    private static readonly Dictionary<OrdenClientes, string> SortColumns = new()
+    {
+        [OrdenClientes.CiNit] = "CiNit",
+        [OrdenClientes.Correo] = "Correo",
+        [OrdenClientes.FechaCreacion] = "FechaCreacion",
+        [OrdenClientes.RazonSocial] = "RazonSocial"
+    };
 
     private readonly IDbConnectionFactory _connectionFactory;
     private readonly IUsuarioActual _usuarioActual;
@@ -34,66 +37,60 @@ public class ClienteRepository : IClienteRepository
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
 
-        // El ORDER BY sale de una lista cerrada (enum), nunca del texto del usuario.
         command.CommandText = $@"
-            SELECT {ColumnasCliente}
+            SELECT {ClientColumns}
             FROM Cliente
             WHERE (@Estado IS NULL OR Estado = @Estado)
               AND (@Busqueda IS NULL
                    OR CiNit LIKE CONCAT('%', @Busqueda, '%')
                    OR RazonSocial LIKE CONCAT('%', @Busqueda, '%')
                    OR Correo LIKE CONCAT('%', @Busqueda, '%'))
-            ORDER BY {ColumnaOrden(filtro.Orden)} {(filtro.Descendente ? "DESC" : "ASC")}, ClienteId";
+            ORDER BY {ResolveSortColumn(filtro.Orden)} {ResolveSortDirection(filtro.Descendente)}, ClienteId";
 
-        AgregarParametro(command, "@Estado", filtro.Estado.HasValue ? filtro.Estado.Value : DBNull.Value);
-        AgregarParametro(
-            command,
-            "@Busqueda",
-            string.IsNullOrWhiteSpace(filtro.Busqueda) ? DBNull.Value : EscaparLike(filtro.Busqueda.Trim()));
-
-        return await LeerClientesAsync(command);
+        AddFilterParameters(command, filtro);
+        return await ReadClientsAsync(command);
     }
 
-    public async Task<Cliente?> ObtenerPorPublicIdAsync(Guid publicId)
+    public async Task<Cliente?> ObtenerPorIdAsync(int id)
     {
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
 
         command.CommandText = $@"
-            SELECT {ColumnasCliente}
+            SELECT {ClientColumns}
             FROM Cliente
-            WHERE PublicId = @PublicId";
+            WHERE ClienteId = @ClienteId";
 
-        AgregarParametroGuid(command, "@PublicId", publicId);
-
-        return (await LeerClientesAsync(command)).SingleOrDefault();
+        AddParameter(command, "@ClienteId", id);
+        return (await ReadClientsAsync(command)).SingleOrDefault();
     }
 
     public async Task CrearAsync(Cliente cliente)
     {
+        var usuarioId = RequireUserId();
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
 
         command.CommandText = @"
             INSERT INTO Cliente
-                (PublicId, CiNit, RazonSocial, Correo, Estado, FechaCreacion, UsuarioCreacionId)
+                (CiNit, RazonSocial, Correo, Estado, FechaCreacion, UsuarioCreacionId)
             VALUES
-                (@PublicId, @CiNit, @RazonSocial, @Correo, 1, NOW(6), @UsuarioCreacionId);
+                (@CiNit, @RazonSocial, @Correo, 1, NOW(6), @UsuarioCreacionId);
             SELECT LAST_INSERT_ID();";
 
-        AgregarParametroGuid(command, "@PublicId", cliente.PublicId);
-        AgregarDatosCliente(command, cliente);
-        AgregarParametroGuid(command, "@UsuarioCreacionId", _usuarioActual.UsuarioId);
+        AddClientDataParameters(command, cliente);
+        AddParameter(command, "@UsuarioCreacionId", usuarioId);
 
-        var clienteId = await EjecutarAsync(() => command.ExecuteScalarAsync());
+        var clienteId = await ExecuteWriteAsync(() => command.ExecuteScalarAsync());
 
         cliente.ClienteId = Convert.ToInt32(clienteId);
         cliente.Estado = true;
-        cliente.UsuarioCreacionId = _usuarioActual.UsuarioId;
+        cliente.UsuarioCreacionId = usuarioId;
     }
 
     public async Task<bool> ActualizarAsync(Cliente cliente)
     {
+        var usuarioId = RequireUserId();
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
 
@@ -104,18 +101,19 @@ public class ClienteRepository : IClienteRepository
                 Correo = @Correo,
                 FechaModificacion = NOW(6),
                 UsuarioModificacionId = @UsuarioModificacionId
-            WHERE PublicId = @PublicId
+            WHERE ClienteId = @ClienteId
               AND Estado = 1";
 
-        AgregarDatosCliente(command, cliente);
-        AgregarParametroGuid(command, "@UsuarioModificacionId", _usuarioActual.UsuarioId);
-        AgregarParametroGuid(command, "@PublicId", cliente.PublicId);
+        AddClientDataParameters(command, cliente);
+        AddParameter(command, "@UsuarioModificacionId", usuarioId);
+        AddParameter(command, "@ClienteId", cliente.ClienteId);
 
-        return await EjecutarAsync(() => command.ExecuteNonQueryAsync()) > 0;
+        return await ExecuteWriteAsync(() => command.ExecuteNonQueryAsync()) > 0;
     }
 
-    public async Task<bool> CambiarEstadoAsync(Guid publicId, bool nuevoEstado)
+    public async Task<bool> CambiarEstadoAsync(int id, bool nuevoEstado)
     {
+        var usuarioId = RequireUserId();
         await using var connection = _connectionFactory.CreateConnection();
         await using var command = connection.CreateCommand();
 
@@ -124,134 +122,146 @@ public class ClienteRepository : IClienteRepository
             SET Estado = @Estado,
                 FechaModificacion = NOW(6),
                 UsuarioModificacionId = @UsuarioModificacionId
-            WHERE PublicId = @PublicId";
+            WHERE ClienteId = @ClienteId";
 
-        AgregarParametro(command, "@Estado", nuevoEstado);
-        AgregarParametroGuid(command, "@UsuarioModificacionId", _usuarioActual.UsuarioId);
-        AgregarParametroGuid(command, "@PublicId", publicId);
+        AddParameter(command, "@Estado", nuevoEstado);
+        AddParameter(command, "@UsuarioModificacionId", usuarioId);
+        AddParameter(command, "@ClienteId", id);
 
-        // Filas encontradas (UseAffectedRows = false en MySqlConnectionFactory).
         return await command.ExecuteNonQueryAsync() > 0;
     }
 
-    public async Task<bool> ExisteValorAsync(string columna, string valor, Guid? excluirPublicId = null)
+    public async Task<bool> ExisteValorAsync(string columna, string valor, int? excluirId = null)
+    {
+        ValidateUniqueColumn(columna);
+
+        await using var connection = _connectionFactory.CreateConnection();
+        await using var command = connection.CreateCommand();
+
+        command.CommandText = @"
+            SELECT COUNT(1)
+            FROM Cliente
+            WHERE CiNit = @Valor
+              AND (@ExcluirId IS NULL OR ClienteId <> @ExcluirId)";
+
+        AddParameter(command, "@Valor", Texto.Normalizar(valor));
+        AddParameter(command, "@ExcluirId", FormatNullableInt(excluirId));
+
+        return Convert.ToInt64(await command.ExecuteScalarAsync()) > 0;
+    }
+
+    private int RequireUserId() =>
+        _usuarioActual.UsuarioId is int id && id > 0
+            ? id
+            : throw new InvalidOperationException("No existe un usuario válido para registrar la auditoría.");
+
+    private static void ValidateUniqueColumn(string columna)
     {
         if (columna != IClienteRepository.ColumnaCiNit)
         {
             throw new ArgumentException("La columna indicada no es válida.", nameof(columna));
         }
-
-        await using var connection = _connectionFactory.CreateConnection();
-        await using var command = connection.CreateCommand();
-
-        // Se cuentan también los inactivos: el CI/NIT es único en toda la tabla.
-        command.CommandText = @"
-            SELECT COUNT(1)
-            FROM Cliente
-            WHERE CiNit = @Valor
-              AND (@ExcluirPublicId IS NULL OR PublicId <> @ExcluirPublicId)";
-
-        AgregarParametro(command, "@Valor", valor.Trim());
-        AgregarParametroGuid(command, "@ExcluirPublicId", excluirPublicId);
-
-        return Convert.ToInt64(await command.ExecuteScalarAsync()) > 0;
     }
 
-    private static async Task<T> EjecutarAsync<T>(Func<Task<T>> escritura)
+    private static async Task<T> ExecuteWriteAsync<T>(Func<Task<T>> writeOperation)
     {
         try
         {
-            return await escritura();
+            return await writeOperation();
         }
-        catch (MySqlException error) when (EsCiNitDuplicado(error))
+        catch (MySqlException error) when (IsDuplicateCiNit(error))
         {
             throw new ValorDuplicadoException(IClienteRepository.ColumnaCiNit, error);
         }
     }
 
-    private static bool EsCiNitDuplicado(MySqlException error) =>
+    private static bool IsDuplicateCiNit(MySqlException error) =>
         error.ErrorCode == MySqlErrorCode.DuplicateKeyEntry
-        && error.Message.Contains(RestriccionCiNit, StringComparison.OrdinalIgnoreCase);
+        && error.Message.Contains(CiNitConstraint, StringComparison.OrdinalIgnoreCase);
 
-    private static async Task<IReadOnlyList<Cliente>> LeerClientesAsync(DbCommand command)
+    private static async Task<IReadOnlyList<Cliente>> ReadClientsAsync(DbCommand command)
     {
-        var clientes = new List<Cliente>();
+        var clients = new List<Cliente>();
 
         await using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
-            clientes.Add(MapearCliente(reader));
+            clients.Add(MapClient(reader));
         }
 
-        return clientes;
+        return clients;
     }
 
-    private static Cliente MapearCliente(DbDataReader reader) => new()
+    private static Cliente MapClient(DbDataReader reader) => new()
     {
-        ClienteId = reader.GetInt32(reader.GetOrdinal("ClienteId")),
-        PublicId = LeerGuid(reader, "PublicId") ?? Guid.Empty,
+        ClienteId = ReadRequiredInt(reader, "ClienteId"),
         CiNit = reader.GetString(reader.GetOrdinal("CiNit")),
         RazonSocial = reader.GetString(reader.GetOrdinal("RazonSocial")),
-        Correo = LeerTexto(reader, "Correo"),
+        Correo = ReadNullableString(reader, "Correo"),
         Estado = Convert.ToBoolean(reader.GetValue(reader.GetOrdinal("Estado"))),
         FechaCreacion = reader.GetDateTime(reader.GetOrdinal("FechaCreacion")),
-        UsuarioCreacionId = LeerGuid(reader, "UsuarioCreacionId"),
-        FechaModificacion = reader.IsDBNull(reader.GetOrdinal("FechaModificacion"))
-            ? null
-            : reader.GetDateTime(reader.GetOrdinal("FechaModificacion")),
-        UsuarioModificacionId = LeerGuid(reader, "UsuarioModificacionId")
+        UsuarioCreacionId = ReadRequiredInt(reader, "UsuarioCreacionId"),
+        FechaModificacion = ReadNullableDateTime(reader, "FechaModificacion"),
+        UsuarioModificacionId = ReadNullableInt(reader, "UsuarioModificacionId")
     };
 
-    private static string? LeerTexto(DbDataReader reader, string columna)
+    private static int ReadRequiredInt(DbDataReader reader, string column) =>
+        reader.GetInt32(reader.GetOrdinal(column));
+
+    private static int? ReadNullableInt(DbDataReader reader, string column)
     {
-        var ordinal = reader.GetOrdinal(columna);
+        var ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal) ? null : reader.GetInt32(ordinal);
+    }
+
+    private static DateTime? ReadNullableDateTime(DbDataReader reader, string column)
+    {
+        var ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal) ? null : reader.GetDateTime(ordinal);
+    }
+
+    private static string? ReadNullableString(DbDataReader reader, string column)
+    {
+        var ordinal = reader.GetOrdinal(column);
         return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
     }
 
-    /// <summary>CHAR(36): según la configuración del conector llega como Guid o como texto.</summary>
-    private static Guid? LeerGuid(DbDataReader reader, string columna)
-    {
-        var ordinal = reader.GetOrdinal(columna);
-        if (reader.IsDBNull(ordinal))
-        {
-            return null;
-        }
+    private static string ResolveSortColumn(OrdenClientes orden) =>
+        SortColumns.GetValueOrDefault(orden, "RazonSocial");
 
-        return reader.GetValue(ordinal) switch
-        {
-            Guid guid => guid,
-            var valor => Guid.Parse(Convert.ToString(valor)!)
-        };
+    private static string ResolveSortDirection(bool descendente) =>
+        descendente ? "DESC" : "ASC";
+
+    private static void AddFilterParameters(DbCommand command, FiltroClientes filtro)
+    {
+        AddParameter(command, "@Estado", FormatNullableBool(filtro.Estado));
+        AddParameter(command, "@Busqueda", FormatSearchText(filtro.Busqueda));
     }
 
-    private static string ColumnaOrden(OrdenClientes orden) => orden switch
-    {
-        OrdenClientes.CiNit => "CiNit",
-        OrdenClientes.Correo => "Correo",
-        OrdenClientes.FechaCreacion => "FechaCreacion",
-        _ => "RazonSocial"
-    };
+    private static object FormatNullableBool(bool? value) =>
+        value.HasValue ? value.Value : DBNull.Value;
 
-    /// <summary>Los comodines escritos por el usuario se buscan literalmente.</summary>
-    private static string EscaparLike(string texto) =>
-        texto.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+    private static object FormatNullableInt(int? value) =>
+        value.HasValue ? value.Value : DBNull.Value;
 
-    private static void AgregarDatosCliente(DbCommand command, Cliente cliente)
+    private static object FormatSearchText(string? search) =>
+        string.IsNullOrWhiteSpace(search) ? DBNull.Value : EscapeLike(search.Trim());
+
+    private static string EscapeLike(string text) =>
+        text.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+
+    private static void AddClientDataParameters(DbCommand command, Cliente cliente)
     {
-        AgregarParametro(command, "@CiNit", cliente.CiNit);
-        AgregarParametro(command, "@RazonSocial", cliente.RazonSocial);
-        AgregarParametro(command, "@Correo", cliente.Correo ?? (object)DBNull.Value);
+        AddParameter(command, "@CiNit", cliente.CiNit);
+        AddParameter(command, "@RazonSocial", cliente.RazonSocial);
+        AddParameter(command, "@Correo", (object?)cliente.Correo ?? DBNull.Value);
     }
 
-    /// <summary>Los GUID se guardan como texto de 36 caracteres (columnas CHAR(36)).</summary>
-    private static void AgregarParametroGuid(DbCommand command, string nombre, Guid? valor) =>
-        AgregarParametro(command, nombre, valor.HasValue ? valor.Value.ToString("D") : DBNull.Value);
-
-    private static void AgregarParametro(DbCommand command, string nombre, object valor)
+    private static void AddParameter(DbCommand command, string name, object value)
     {
-        var parametro = command.CreateParameter();
-        parametro.ParameterName = nombre;
-        parametro.Value = valor;
-        command.Parameters.Add(parametro);
+        var parameter = command.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        command.Parameters.Add(parameter);
     }
 }

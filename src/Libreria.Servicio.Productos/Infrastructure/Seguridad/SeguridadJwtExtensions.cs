@@ -26,6 +26,9 @@ public static class SeguridadJwtExtensions
     /// <summary>Solo el rol Administrador.</summary>
     public const string SoloAdministrador = "SoloAdministrador";
 
+    /// <summary>Administrador o Vendedor: consultas para registrar ventas.</summary>
+    public const string ConsultaProductosVenta = "ConsultaProductosVenta";
+
     /// <summary>Administrador o Vendedor (gestión de clientes).</summary>
     public const string GestionClientes = "GestionClientes";
 
@@ -78,6 +81,9 @@ public static class SeguridadJwtExtensions
                 .Build();
 
             options.AddPolicy(SoloAdministrador, politica => politica.RequireRole(RolAdministrador));
+
+            options.AddPolicy(ConsultaProductosVenta,
+                politica => politica.RequireRole(RolAdministrador, RolVendedor));
             options.AddPolicy(GestionClientes, politica => politica.RequireRole(RolAdministrador, RolVendedor));
         });
 

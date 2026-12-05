@@ -2,20 +2,19 @@ using Libreria.Servicio.Clientes.Domain;
 
 namespace Libreria.Servicio.Clientes.Application.Models;
 
-/// <summary>Cliente completo para el listado y la edición, con su auditoría. Sin ids numéricos.</summary>
 public record ClienteDetalle(
-    Guid PublicId,
+    int Id,
     string CiNit,
     string RazonSocial,
     string? Correo,
     bool Estado,
     DateTime FechaCreacion,
-    Guid? UsuarioCreacionId,
+    int UsuarioCreacionId,
     DateTime? FechaModificacion,
-    Guid? UsuarioModificacionId)
+    int? UsuarioModificacionId)
 {
     public static ClienteDetalle Desde(Cliente cliente) => new(
-        cliente.PublicId,
+        cliente.ClienteId,
         cliente.CiNit,
         cliente.RazonSocial,
         cliente.Correo,

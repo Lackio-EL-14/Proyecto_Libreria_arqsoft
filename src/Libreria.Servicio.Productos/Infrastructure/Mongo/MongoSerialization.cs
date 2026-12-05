@@ -1,9 +1,11 @@
 using System.Threading;
+using Libreria.Servicio.Productos.Domain;
 using Libreria.Servicio.Productos.Domain.Entities;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
 using MongoDB.Bson.Serialization.Serializers;
+using MongoDB.Bson.Serialization.IdGenerators;
 
 namespace Libreria.Servicio.Productos.Infrastructure.Mongo;
 
@@ -45,6 +47,20 @@ public static class MongoSerialization
                 .SetElementName("nombre");
 
             mapa.SetIgnoreExtraElements(true);
+        });
+
+        BsonClassMap.RegisterClassMap<MovimientoStock>(mapa =>
+        {
+            mapa.AutoMap();
+
+            mapa.MapIdMember(x => x.Id)
+                .SetSerializer(new StringSerializer(BsonType.ObjectId))
+                .SetIdGenerator(StringObjectIdGenerator.Instance);
+
+            mapa.MapMember(x => x.Tipo)
+                .SetSerializer(
+                    new EnumSerializer<TipoMovimientoStock>(
+                        BsonType.String));
         });
 
         BsonClassMap.RegisterClassMap<Producto>(mapa =>

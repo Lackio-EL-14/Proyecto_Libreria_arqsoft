@@ -5,6 +5,12 @@ namespace Libreria.Servicio.Productos.Application.Abstractions;
 
 public interface IProductoRepository : ICrudRepository<Producto>
 {
+    Task<IReadOnlyList<Producto>> BuscarDisponiblesAsync(
+        string termino);
+
+    Task<IReadOnlyList<Producto>> ObtenerPorIdsAsync(
+        IReadOnlyCollection<string> ids);
+
     Task ActualizarCategoriaEmbebidaAsync(
         string categoriaId,
         string nuevoNombre);

@@ -1,19 +1,13 @@
-using Libreria.Servicio.Clientes.Domain;
 using Libreria.Servicio.Clientes.Application.Models;
+using Libreria.Servicio.Clientes.Domain;
 
 namespace Libreria.Servicio.Clientes.Application.Ports.Primary;
 
-/// <summary>Puerto primario: casos de uso de clientes que expone la API (US-115).</summary>
 public interface IClienteService
 {
     Task<IReadOnlyList<ClienteDetalle>> ListarAsync(FiltroClientes filtro);
-
-    Task<Result<ClienteDetalle>> ObtenerAsync(Guid publicId);
-
+    Task<Result<ClienteDetalle>> ObtenerAsync(int id);
     Task<Result<ClienteDetalle>> RegistrarAsync(ClienteInput input);
-
-    Task<Result<ClienteDetalle>> ActualizarAsync(Guid publicId, ClienteInput input);
-
-    /// <summary>Delete lógico (<c>false</c>) o reactivación (<c>true</c>).</summary>
-    Task<Result> CambiarEstadoAsync(Guid publicId, bool activo);
+    Task<Result<ClienteDetalle>> ActualizarAsync(int id, ClienteInput input);
+    Task<Result> CambiarEstadoAsync(int id, bool activo);
 }

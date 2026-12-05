@@ -1,7 +1,8 @@
-using Libreria.Servicio.Clientes.Domain;
 using Libreria.Servicio.Clientes.Application.Models;
+using Libreria.Servicio.Clientes.Application.Ports.Secondary;
 using Libreria.Servicio.Clientes.Application.Services;
 using Libreria.Servicio.Clientes.Application.Validators;
+using Libreria.Servicio.Clientes.Domain;
 using Libreria.Servicio.Clientes.Tests.Fakes;
 
 namespace Libreria.Servicio.Clientes.Tests.Clientes;
@@ -10,12 +11,13 @@ public class ClienteServiceTests
 {
     private readonly ClienteRepositoryFalso _repositorio = new();
     private readonly ClienteRepositoryFactoryFalsa _fabrica;
+    private readonly FakeCurrentUser _usuarioActual = new();
     private readonly ClienteService _servicio;
 
     public ClienteServiceTests()
     {
         _fabrica = new ClienteRepositoryFactoryFalsa(_repositorio);
-        _servicio = new ClienteService(_fabrica, new ClienteValidator(_fabrica));
+        _servicio = new ClienteService(_fabrica, new ClienteValidator(_fabrica), _usuarioActual);
     }
 
     [Fact]
@@ -27,16 +29,29 @@ public class ClienteServiceTests
     [Fact]
     public async Task Registrar_datos_validos_crea_el_cliente_activo_con_auditoria()
     {
-        var resultado = await _servicio.RegistrarAsync(Input("  9876543 ", " Ana   Rojas ", "ana@correo.bo"));
+        var resultado = await _servicio.RegistrarAsync(Input("  9876543 ", "  Juan\t  Pérez  ", "  ana@correo.bo  "));
 
         Assert.True(resultado.EsExito);
-        var cliente = resultado.Valor;
-        Assert.NotEqual(Guid.Empty, cliente.PublicId);
+        var cliente = resultado.Valor!;
+        Assert.True(cliente.Id > 0);
         Assert.Equal("9876543", cliente.CiNit);
-        Assert.Equal("Ana Rojas", cliente.RazonSocial);
+        Assert.Equal("Juan Pérez", cliente.RazonSocial);
+        Assert.Equal("ana@correo.bo", cliente.Correo);
         Assert.True(cliente.Estado);
         Assert.Equal(ClienteRepositoryFalso.UsuarioPrueba, cliente.UsuarioCreacionId);
         Assert.Single(_repositorio.Clientes);
+    }
+
+    [Fact]
+    public async Task Register_fails_validation_when_current_user_is_missing()
+    {
+        _usuarioActual.UsuarioId = null;
+
+        var resultado = await _servicio.RegistrarAsync(Input("9876543", "Juan Pérez"));
+
+        Assert.Equal(TipoError.Validacion, resultado.Tipo);
+        Assert.Equal(ClienteService.MensajeUsuarioNoIdentificado, resultado.Errores[nameof(IUsuarioActual.UsuarioId)]);
+        Assert.Empty(_repositorio.Clientes);
     }
 
     [Fact]
@@ -73,15 +88,18 @@ public class ClienteServiceTests
     }
 
     [Fact]
-    public async Task Actualizar_cambia_los_datos_y_registra_quien_modifico()
+    public async Task Actualizar_normalizes_whitespace_and_records_modifier()
     {
         var cliente = _repositorio.Agregar("111", "Ana");
 
-        var resultado = await _servicio.ActualizarAsync(cliente.PublicId, Input("222", "Ana María", "ana@correo.bo"));
+        var resultado = await _servicio.ActualizarAsync(
+            cliente.ClienteId,
+            Input("  222  ", "  Juan\t  Pérez  ", "  ana@correo.bo "));
 
         Assert.True(resultado.EsExito);
-        Assert.Equal("222", resultado.Valor.CiNit);
-        Assert.Equal("Ana María", resultado.Valor.RazonSocial);
+        Assert.Equal("222", resultado.Valor!.CiNit);
+        Assert.Equal("Juan Pérez", resultado.Valor.RazonSocial);
+        Assert.Equal("ana@correo.bo", resultado.Valor.Correo);
         Assert.Equal(ClienteRepositoryFalso.UsuarioPrueba, resultado.Valor.UsuarioModificacionId);
     }
 
@@ -90,7 +108,7 @@ public class ClienteServiceTests
     {
         var cliente = _repositorio.Agregar("111", "Ana");
 
-        var resultado = await _servicio.ActualizarAsync(cliente.PublicId, Input("111", "Ana María"));
+        var resultado = await _servicio.ActualizarAsync(cliente.ClienteId, Input("111", "Ana María"));
 
         Assert.True(resultado.EsExito);
     }
@@ -101,18 +119,46 @@ public class ClienteServiceTests
         _repositorio.Agregar("111", "Ana");
         var otro = _repositorio.Agregar("222", "Luis");
 
-        var resultado = await _servicio.ActualizarAsync(otro.PublicId, Input("111", "Luis"));
+        var resultado = await _servicio.ActualizarAsync(otro.ClienteId, Input("111", "Luis"));
 
         Assert.Equal(TipoError.Conflicto, resultado.Tipo);
-        Assert.Equal("222", _repositorio.Clientes.Single(c => c.PublicId == otro.PublicId).CiNit);
+        Assert.Equal("222", _repositorio.Clientes.Single(c => c.ClienteId == otro.ClienteId).CiNit);
     }
 
     [Fact]
     public async Task Actualizar_inexistente_es_no_encontrado()
     {
-        var resultado = await _servicio.ActualizarAsync(Guid.NewGuid(), Input("111", "Ana"));
+        var resultado = await _servicio.ActualizarAsync(999, Input("111", "Ana"));
 
         Assert.Equal(TipoError.NoEncontrado, resultado.Tipo);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task Operations_with_non_positive_id_return_validation_error(int invalidId)
+    {
+        var getResult = await _servicio.ObtenerAsync(invalidId);
+        var updateResult = await _servicio.ActualizarAsync(invalidId, Input("111", "Ana"));
+        var statusResult = await _servicio.CambiarEstadoAsync(invalidId, activo: false);
+
+        Assert.Equal(TipoError.Validacion, getResult.Tipo);
+        Assert.Equal(ClienteService.MensajeIdInvalido, getResult.Errores["id"]);
+        Assert.Equal(TipoError.Validacion, updateResult.Tipo);
+        Assert.Equal(TipoError.Validacion, statusResult.Tipo);
+    }
+
+    [Fact]
+    public async Task Update_and_status_change_fail_validation_when_current_user_is_missing()
+    {
+        var cliente = _repositorio.Agregar("111", "Ana");
+        _usuarioActual.UsuarioId = 0;
+
+        var updateResult = await _servicio.ActualizarAsync(cliente.ClienteId, Input("111", "Ana María"));
+        var statusResult = await _servicio.CambiarEstadoAsync(cliente.ClienteId, activo: false);
+
+        Assert.Equal(TipoError.Validacion, updateResult.Tipo);
+        Assert.Equal(TipoError.Validacion, statusResult.Tipo);
     }
 
     [Fact]
@@ -120,7 +166,7 @@ public class ClienteServiceTests
     {
         var cliente = _repositorio.Agregar("111", "Ana", estado: false);
 
-        var resultado = await _servicio.ActualizarAsync(cliente.PublicId, Input("111", "Ana María"));
+        var resultado = await _servicio.ActualizarAsync(cliente.ClienteId, Input("111", "Ana María"));
 
         Assert.Equal(TipoError.Conflicto, resultado.Tipo);
         Assert.Equal(ClienteService.MensajeInactivo, resultado.Errores[string.Empty]);
@@ -131,7 +177,7 @@ public class ClienteServiceTests
     {
         var cliente = _repositorio.Agregar("111", "Ana");
 
-        var resultado = await _servicio.ActualizarAsync(cliente.PublicId, Input("111", "Ana", "no-es-correo"));
+        var resultado = await _servicio.ActualizarAsync(cliente.ClienteId, Input("111", "Ana", "no-es-correo"));
 
         Assert.Equal(TipoError.Validacion, resultado.Tipo);
         Assert.True(resultado.Errores.ContainsKey("Correo"));
@@ -142,11 +188,11 @@ public class ClienteServiceTests
     {
         var cliente = _repositorio.Agregar("111", "Ana");
 
-        var baja = await _servicio.CambiarEstadoAsync(cliente.PublicId, activo: false);
+        var baja = await _servicio.CambiarEstadoAsync(cliente.ClienteId, activo: false);
         Assert.True(baja.EsExito);
         Assert.False(_repositorio.Clientes.Single().Estado);
 
-        var alta = await _servicio.CambiarEstadoAsync(cliente.PublicId, activo: true);
+        var alta = await _servicio.CambiarEstadoAsync(cliente.ClienteId, activo: true);
         Assert.True(alta.EsExito);
         Assert.True(_repositorio.Clientes.Single().Estado);
     }
@@ -154,7 +200,7 @@ public class ClienteServiceTests
     [Fact]
     public async Task Cambiar_estado_de_inexistente_es_no_encontrado()
     {
-        var resultado = await _servicio.CambiarEstadoAsync(Guid.NewGuid(), activo: false);
+        var resultado = await _servicio.CambiarEstadoAsync(999, activo: false);
 
         Assert.Equal(TipoError.NoEncontrado, resultado.Tipo);
     }
@@ -162,7 +208,7 @@ public class ClienteServiceTests
     [Fact]
     public async Task Obtener_inexistente_es_no_encontrado()
     {
-        var resultado = await _servicio.ObtenerAsync(Guid.NewGuid());
+        var resultado = await _servicio.ObtenerAsync(999);
 
         Assert.Equal(TipoError.NoEncontrado, resultado.Tipo);
     }
