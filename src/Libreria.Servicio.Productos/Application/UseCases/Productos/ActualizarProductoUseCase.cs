@@ -8,6 +8,7 @@ namespace Libreria.Servicio.Productos.Application.UseCases.Productos;
 
 public sealed class ActualizarProductoUseCase
 {
+    private readonly IUsuarioActual _usuarioActual;
     private readonly IProductoRepository _productos;
     private readonly ICatalogoProductoRepository _catalogos;
     private readonly ProductoValidator _validator;
@@ -15,20 +16,36 @@ public sealed class ActualizarProductoUseCase
     public ActualizarProductoUseCase(
         IProductoRepository productos,
         ICatalogoProductoRepository catalogos,
-        ProductoValidator validator)
+        ProductoValidator validator,
+        IUsuarioActual usuarioActual)
     {
+        _usuarioActual = usuarioActual;
         _productos = productos;
         _catalogos = catalogos;
         _validator = validator;
     }
 
     public async Task<Result> EjecutarAsync(
-        Guid publicId,
+        string id,
         ProductoInput input)
     {
+        if (!IdentificadorMongo.EsValido(id))
+        {
+            return Result.Validacion(
+                nameof(id),
+                "El identificador debe tener 24 caracteres hexadecimales en minúscula.");
+        }
+
+        if (_usuarioActual.UsuarioId is not int usuarioId || usuarioId <= 0)
+        {
+            return Result.Validacion(
+                nameof(IUsuarioActual.UsuarioId),
+                "No se pudo identificar al usuario que realiza la operación.");
+        }
+
         var actual =
-            await _productos.ObtenerPorPublicIdAsync(
-                publicId,
+            await _productos.ObtenerPorIdAsync(
+                id,
                 true);
 
         if (actual is null)
@@ -40,30 +57,30 @@ public sealed class ActualizarProductoUseCase
         var validacion =
             await _validator.ValidarAsync(
                 input,
-                publicId);
+                id);
 
         if (!validacion.EsExito)
             return validacion;
 
         var categoria =
             await _catalogos.ObtenerCategoriaActivaAsync(
-                input.CategoriaPublicId);
+                input.CategoriaId);
 
         var marca =
             await _catalogos.ObtenerMarcaActivaAsync(
-                input.MarcaPublicId);
+                input.MarcaId);
 
         if (categoria is null)
         {
             return Result.Validacion(
-                "CategoriaPublicId",
+                "CategoriaId",
                 "La categoría seleccionada no existe o está inactiva.");
         }
 
         if (marca is null)
         {
             return Result.Validacion(
-                "MarcaPublicId",
+                "MarcaId",
                 "La marca seleccionada no existe o está inactiva.");
         }
 
@@ -84,13 +101,13 @@ public sealed class ActualizarProductoUseCase
 
         actual.Categoria = new ReferenciaCatalogo
         {
-            PublicId = categoria.PublicId,
+            Id = categoria.Id,
             Nombre = categoria.Nombre
         };
 
         actual.Marca = new ReferenciaCatalogo
         {
-            PublicId = marca.PublicId,
+            Id = marca.Id,
             Nombre = marca.Nombre
         };
 

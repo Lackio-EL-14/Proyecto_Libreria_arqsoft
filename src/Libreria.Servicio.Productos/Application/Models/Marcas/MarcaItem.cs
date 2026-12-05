@@ -1,14 +1,14 @@
 namespace Libreria.Servicio.Productos.Application.Models.Marcas;
 
 public sealed record MarcaItem(
-    Guid PublicId,
+    string Id,
     string Nombre,
     string? Descripcion,
     string PaisOrigen,
     string? SitioWeb,
     bool Estado,
-    Guid? UsuarioCreacionId,
+    int UsuarioCreacionId,
     DateTime FechaCreacion,
-    Guid? UsuarioModificacionId,
+    int? UsuarioModificacionId,
     DateTime? FechaModificacion,
     bool TieneProductosActivos);

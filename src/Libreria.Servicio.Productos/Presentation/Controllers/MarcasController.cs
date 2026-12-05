@@ -48,13 +48,13 @@ public sealed class MarcasController : ControllerBase
         return Ok(PaisesMarca.Todos);
     }
 
-    [HttpGet("{publicId:guid}")]
+    [HttpGet("{id}")]
     public async Task<IActionResult> Obtener(
-        Guid publicId,
+        string id,
         [FromQuery] bool estadoEsperado = true)
     {
         var resultado = await _obtener.EjecutarAsync(
-            publicId,
+            id,
             estadoEsperado);
 
         return resultado.AActionResult(Ok);
@@ -66,36 +66,36 @@ public sealed class MarcasController : ControllerBase
     {
         var resultado = await _crear.EjecutarAsync(input);
 
-        return resultado.AActionResult(publicId =>
+        return resultado.AActionResult(id =>
             CreatedAtAction(
                 nameof(Obtener),
                 new
                 {
-                    publicId,
+                    id,
                     estadoEsperado = true
                 },
-                new { publicId }));
+                new { id }));
     }
 
-    [HttpPut("{publicId:guid}")]
+    [HttpPut("{id}")]
     public async Task<IActionResult> Actualizar(
-        Guid publicId,
+        string id,
         [FromBody] MarcaInput input)
     {
         var resultado = await _actualizar.EjecutarAsync(
-            publicId,
+            id,
             input);
 
         return resultado.AActionResult();
     }
 
-    [HttpPatch("{publicId:guid}/estado")]
+    [HttpPatch("{id}/estado")]
     public async Task<IActionResult> CambiarEstado(
-        Guid publicId,
+        string id,
         [FromQuery] bool nuevoEstado)
     {
         var resultado = await _cambiarEstado.EjecutarAsync(
-            publicId,
+            id,
             nuevoEstado);
 
         return resultado.AActionResult();

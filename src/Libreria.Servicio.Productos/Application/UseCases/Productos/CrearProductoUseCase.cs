@@ -8,6 +8,7 @@ namespace Libreria.Servicio.Productos.Application.UseCases.Productos;
 
 public sealed class CrearProductoUseCase
 {
+    private readonly IUsuarioActual _usuarioActual;
     private readonly IProductoRepository _productos;
     private readonly ICatalogoProductoRepository _catalogos;
     private readonly ProductoValidator _validator;
@@ -15,43 +16,52 @@ public sealed class CrearProductoUseCase
     public CrearProductoUseCase(
         IProductoRepository productos,
         ICatalogoProductoRepository catalogos,
-        ProductoValidator validator)
+        ProductoValidator validator,
+        IUsuarioActual usuarioActual)
     {
+        _usuarioActual = usuarioActual;
         _productos = productos;
         _catalogos = catalogos;
         _validator = validator;
     }
 
-    public async Task<Result<Guid>> EjecutarAsync(
+    public async Task<Result<string>> EjecutarAsync(
         ProductoInput input)
     {
+        if (_usuarioActual.UsuarioId is not int usuarioId || usuarioId <= 0)
+        {
+            return Result<string>.Fallo(Result.Validacion(
+                nameof(IUsuarioActual.UsuarioId),
+                "No se pudo identificar al usuario que realiza la operación."));
+        }
+
         var validacion =
             await _validator.ValidarAsync(input);
 
         if (!validacion.EsExito)
-            return Result<Guid>.Fallo(validacion);
+            return Result<string>.Fallo(validacion);
 
         var categoria =
             await _catalogos.ObtenerCategoriaActivaAsync(
-                input.CategoriaPublicId);
+                input.CategoriaId);
 
         var marca =
             await _catalogos.ObtenerMarcaActivaAsync(
-                input.MarcaPublicId);
+                input.MarcaId);
 
         if (categoria is null)
         {
-            return Result<Guid>.Fallo(
+            return Result<string>.Fallo(
                 Result.Validacion(
-                    "CategoriaPublicId",
+                    "CategoriaId",
                     "La categoría seleccionada no existe o está inactiva."));
         }
 
         if (marca is null)
         {
-            return Result<Guid>.Fallo(
+            return Result<string>.Fallo(
                 Result.Validacion(
-                    "MarcaPublicId",
+                    "MarcaId",
                     "La marca seleccionada no existe o está inactiva."));
         }
 
@@ -67,19 +77,19 @@ public sealed class CrearProductoUseCase
 
             Categoria = new ReferenciaCatalogo
             {
-                PublicId = categoria.PublicId,
+                Id = categoria.Id,
                 Nombre = categoria.Nombre
             },
 
             Marca = new ReferenciaCatalogo
             {
-                PublicId = marca.PublicId,
+                Id = marca.Id,
                 Nombre = marca.Nombre
             }
         };
 
         await _productos.CrearAsync(producto);
 
-        return Result<Guid>.Exito(producto.PublicId);
+        return Result<string>.Exito(producto.Id);
     }
 }

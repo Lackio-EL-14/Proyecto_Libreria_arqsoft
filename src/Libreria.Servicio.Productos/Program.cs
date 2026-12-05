@@ -121,9 +121,14 @@ builder.Services.AddSwaggerGen(opciones => opciones.AgregarBearerDeKeycloak());
 // y los roles se aplican con [Authorize(Policy = ...)]. Ver Infrastructure/Seguridad/SeguridadJwtExtensions.cs.
 builder.Services.AddSeguridadJwt(builder.Configuration, builder.Environment);
 
-// US-127: el actor de auditoria sale del JWT validado en cada peticion.
+// Auditoría: identifica al usuario desde el JWT o el evento de la saga.
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<IUsuarioActual, UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeMensaje>();
+builder.Services.AddScoped<IUsuarioActual>(sp =>
+    sp.GetRequiredService<ContextoMensaje>().HayMensaje
+        ? sp.GetRequiredService<UsuarioActualDesdeMensaje>()
+        : sp.GetRequiredService<UsuarioActualDesdeToken>());
 
 // Saga (US-144): publicador, consumidor de productos.queue y despachador Strategy. Cada manejador
 // de evento se registra como IManejadorEvento (US-154).

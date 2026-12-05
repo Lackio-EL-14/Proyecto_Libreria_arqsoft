@@ -1,5 +1,5 @@
 namespace Libreria.Servicio.Productos.Application.Models.Productos;
 
 public sealed record MarcaProductoOption(
-    Guid PublicId,
+    string Id,
     string Nombre);
