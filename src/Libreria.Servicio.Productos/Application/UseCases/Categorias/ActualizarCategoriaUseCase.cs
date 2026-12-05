@@ -9,6 +9,7 @@ namespace Libreria.Servicio.Productos.Application.UseCases.Categorias;
 
 public sealed class ActualizarCategoriaUseCase
 {
+    private readonly IUsuarioActual _usuarioActual;
     private readonly CrudRepositoryFactory<Categoria> _factory;
     private readonly CategoriaValidator _validator;
     private readonly IProductoRepository _productos;
@@ -16,22 +17,38 @@ public sealed class ActualizarCategoriaUseCase
     public ActualizarCategoriaUseCase(
         CrudRepositoryFactory<Categoria> factory,
         CategoriaValidator validator,
-        IProductoRepository productos)
+        IProductoRepository productos,
+        IUsuarioActual usuarioActual)
     {
+        _usuarioActual = usuarioActual;
         _factory = factory;
         _validator = validator;
         _productos = productos;
     }
 
     public async Task<Result> EjecutarAsync(
-        Guid publicId,
+        string id,
         CategoriaInput input)
     {
+        if (!IdentificadorMongo.EsValido(id))
+        {
+            return Result.Validacion(
+                nameof(id),
+                "El identificador debe tener 24 caracteres hexadecimales en minúscula.");
+        }
+
+        if (_usuarioActual.UsuarioId is not int usuarioId || usuarioId <= 0)
+        {
+            return Result.Validacion(
+                nameof(IUsuarioActual.UsuarioId),
+                "No se pudo identificar al usuario que realiza la operación.");
+        }
+
         var repository = _factory.CrearRepositorio();
 
         var actual =
-            await repository.ObtenerPorPublicIdAsync(
-                publicId,
+            await repository.ObtenerPorIdAsync(
+                id,
                 true);
 
         if (actual is null)
@@ -43,7 +60,7 @@ public sealed class ActualizarCategoriaUseCase
         var validacion =
             await _validator.ValidarAsync(
                 input,
-                publicId);
+                id);
 
         if (!validacion.EsExito)
             return validacion;
@@ -70,7 +87,7 @@ public sealed class ActualizarCategoriaUseCase
         if (cambioNombre)
         {
             await _productos.ActualizarCategoriaEmbebidaAsync(
-                publicId,
+                id,
                 input.Nombre);
         }
 

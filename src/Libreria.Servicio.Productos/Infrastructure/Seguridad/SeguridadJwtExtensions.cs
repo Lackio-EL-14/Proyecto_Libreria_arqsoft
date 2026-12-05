@@ -65,7 +65,7 @@ public static class SeguridadJwtExtensions
                 };
                 options.Events = new JwtBearerEvents
                 {
-                    OnTokenValidated = ExigirSujeto,
+                    OnTokenValidated = ExigirUsuarioId,
                     OnChallenge = ResponderNoAutenticadoAsync,
                     OnForbidden = ResponderSinPermisoAsync
                 };
@@ -85,15 +85,16 @@ public static class SeguridadJwtExtensions
     }
 
     /// <summary>
-    /// La bitácora guarda el <c>sub</c> del token (US-127): un token sin un <c>sub</c> GUID no
-    /// identifica al usuario y se rechaza con 401, en lugar de fallar después al auditar.
+    /// Exige el Id entero positivo del usuario del MS Usuarios.
+    /// Un token sin usuario_id válido se rechaza con HTTP 401.
     /// </summary>
-    private static Task ExigirSujeto(TokenValidatedContext context)
+    private static Task ExigirUsuarioId(TokenValidatedContext context)
     {
-        var sub = context.Principal?.FindFirst("sub")?.Value;
-        if (!Guid.TryParse(sub, out var id) || id == Guid.Empty)
+        var valor = context.Principal?.FindFirst("usuario_id")?.Value;
+
+        if (!int.TryParse(valor, out var id) || id <= 0)
         {
-            context.Fail("El token no identifica al usuario (sub).");
+            context.Fail(new UsuarioNoIdentificadoException());
         }
 
         return Task.CompletedTask;
@@ -116,6 +117,7 @@ public static class SeguridadJwtExtensions
             {
                 null => "Falta el token de acceso (Authorization: Bearer).",
                 SecurityTokenExpiredException => "El token de acceso venció. Inicie sesión de nuevo.",
+                UsuarioNoIdentificadoException => UsuarioNoIdentificadoException.Mensaje,
                 _ => "El token de acceso no es válido (firma, emisor o audiencia)."
             });
     }
@@ -139,4 +141,10 @@ public static class SeguridadJwtExtensions
         string.IsNullOrWhiteSpace(valor)
             ? throw new InvalidOperationException($"Falta configurar {clave} (ver docs/contratos/keycloak.md).")
             : valor.TrimEnd('/');
+}
+
+public sealed class UsuarioNoIdentificadoException() : Exception(Mensaje)
+{
+    public const string Mensaje =
+        "El token no identifica al usuario (falta usuario_id). Cierre la sesión e ingrese de nuevo.";
 }

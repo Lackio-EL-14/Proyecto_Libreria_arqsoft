@@ -2,9 +2,21 @@ namespace Libreria.Servicio.Productos.Domain.Entities;
 
 public sealed class Producto
 {
-    public Guid PublicId { get; set; }
-    public string Nombre { get; set; } = string.Empty;
-    public string? DescripcionEspecifica { get; set; }
+    public string Id { get; set; } = string.Empty;
+    private string _nombre = string.Empty;
+
+    public string Nombre
+    {
+        get => _nombre;
+        set => _nombre = Texto.Normalizar(value);
+    }
+    private string? _descripcionEspecifica;
+
+    public string? DescripcionEspecifica
+    {
+        get => _descripcionEspecifica;
+        set => _descripcionEspecifica = Texto.NormalizarOpcional(value);
+    }
     public DateTime? FechaVencimiento { get; set; }
     public bool EsPerecedero { get; set; }
     public int Stock { get; set; }
@@ -19,6 +31,6 @@ public sealed class Producto
 
     public DateTime FechaCreacion { get; set; }
     public DateTime? FechaModificacion { get; set; }
-    public Guid? UsuarioCreacionId { get; set; }
-    public Guid? UsuarioModificacionId { get; set; }
+    public int UsuarioCreacionId { get; set; }
+    public int? UsuarioModificacionId { get; set; }
 }

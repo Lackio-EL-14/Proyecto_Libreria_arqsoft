@@ -16,13 +16,13 @@ public sealed class CategoriaValidator
 
     public async Task<Result> ValidarAsync(
         CategoriaInput input,
-        Guid? excluirPublicId = null)
+        string? excluirId = null)
     {
         var errores = new Dictionary<string, string>();
 
-        input.Nombre = input.Nombre?.Trim() ?? string.Empty;
-        input.Descripcion = input.Descripcion?.Trim();
-        input.Ubicacion = input.Ubicacion?.Trim() ?? string.Empty;
+        input.Nombre = Texto.Normalizar(input.Nombre);
+        input.Descripcion = Texto.NormalizarOpcional(input.Descripcion);
+        input.Ubicacion = Texto.Normalizar(input.Ubicacion);
 
         if (string.IsNullOrWhiteSpace(input.Nombre))
         {
@@ -38,7 +38,7 @@ public sealed class CategoriaValidator
             && await _repository.ExisteValorAsync(
                 "Nombre",
                 input.Nombre,
-                excluirPublicId))
+                excluirId))
         {
             errores["Nombre"] =
                 "Ya existe una categoría con ese nombre.";

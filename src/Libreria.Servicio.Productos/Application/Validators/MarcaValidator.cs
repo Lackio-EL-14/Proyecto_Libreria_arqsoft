@@ -16,14 +16,14 @@ public sealed class MarcaValidator
 
     public async Task<Result> ValidarAsync(
         MarcaInput input,
-        Guid? excluirPublicId = null)
+        string? excluirId = null)
     {
         var errores = new Dictionary<string, string>();
 
-        input.Nombre = input.Nombre?.Trim() ?? string.Empty;
-        input.Descripcion = input.Descripcion?.Trim();
-        input.PaisOrigen = PaisesMarca.Normalizar(input.PaisOrigen);
-        input.SitioWeb = input.SitioWeb?.Trim();
+        input.Nombre = Texto.Normalizar(input.Nombre);
+        input.Descripcion = Texto.NormalizarOpcional(input.Descripcion);
+        input.PaisOrigen = PaisesMarca.Normalizar(Texto.Normalizar(input.PaisOrigen));
+        input.SitioWeb = Texto.NormalizarOpcional(input.SitioWeb);
 
         if (string.IsNullOrWhiteSpace(input.Nombre))
         {
@@ -49,7 +49,7 @@ public sealed class MarcaValidator
             && await _repository.ExisteValorAsync(
                 "Nombre",
                 input.Nombre,
-                excluirPublicId))
+                excluirId))
         {
             errores["Nombre"] =
                 "Ya existe una marca con ese nombre.";

@@ -16,14 +16,21 @@ public sealed class ObtenerCategoriaUseCase
     }
 
     public async Task<Result<CategoriaItem>> EjecutarAsync(
-        Guid publicId,
+        string id,
         bool estadoEsperado)
     {
+        if (!IdentificadorMongo.EsValido(id))
+        {
+            return Result<CategoriaItem>.Fallo(Result.Validacion(
+                nameof(id),
+                "El identificador debe tener 24 caracteres hexadecimales en minúscula."));
+        }
+
         var repository = _factory.CrearRepositorio();
 
         var categoria =
-            await repository.ObtenerPorPublicIdAsync(
-                publicId,
+            await repository.ObtenerPorIdAsync(
+                id,
                 estadoEsperado);
 
         if (categoria is null)
@@ -34,11 +41,11 @@ public sealed class ObtenerCategoriaUseCase
         }
 
         var tieneProductos =
-            await repository.TieneRelacionesAsync(publicId);
+            await repository.TieneRelacionesAsync(id);
 
         return Result<CategoriaItem>.Exito(
             new CategoriaItem(
-                categoria.PublicId,
+                categoria.Id,
                 categoria.Codigo,
                 categoria.Nombre,
                 categoria.Descripcion,

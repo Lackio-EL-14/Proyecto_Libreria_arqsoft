@@ -6,17 +6,17 @@ namespace Libreria.Servicio.Productos.Application.Abstractions;
 public interface IProductoRepository : ICrudRepository<Producto>
 {
     Task ActualizarCategoriaEmbebidaAsync(
-        Guid categoriaPublicId,
+        string categoriaId,
         string nuevoNombre);
 
     Task ActualizarMarcaEmbebidaAsync(
-        Guid marcaPublicId,
+        string marcaId,
         string nuevoNombre);
 
     Task<IReadOnlyList<Producto>> ObtenerFiltradasAsync(
         string? busqueda,
-        Guid? categoriaPublicId,
-        Guid? marcaPublicId,
+        string? categoriaId,
+        string? marcaId,
         bool? estado,
         OrdenProductos orden = OrdenProductos.Nombre,
         bool descendente = false);

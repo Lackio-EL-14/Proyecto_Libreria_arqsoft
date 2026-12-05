@@ -23,7 +23,10 @@ public sealed class SeguridadJwtProductosTests : IClassFixture<SeguridadJwtProdu
         { "vencido", TokensDePrueba.Vencido() },
         { "audiencia equivocada", TokensDePrueba.AudienciaEquivocada() },
         { "emisor equivocado", TokensDePrueba.EmisorEquivocado() },
-        { "sin sub", TokensDePrueba.Crear(Guid.Empty, "anonimo", ["Administrador"]) }
+        { "sin usuario_id", TokensDePrueba.Crear(TokensDePrueba.SubAdmin, "admin", ["Administrador"], usuarioId: null) },
+        { "usuario_id inválido", TokensDePrueba.Crear(TokensDePrueba.SubAdmin, "admin", ["Administrador"], usuarioId: "invalido") },
+        { "usuario_id cero", TokensDePrueba.Crear(TokensDePrueba.SubAdmin, "admin", ["Administrador"], usuarioId: "0") },
+        { "usuario_id negativo", TokensDePrueba.Crear(TokensDePrueba.SubAdmin, "admin", ["Administrador"], usuarioId: "-1") }
     };
 
     [Theory]
@@ -49,12 +52,31 @@ public sealed class SeguridadJwtProductosTests : IClassFixture<SeguridadJwtProdu
     [InlineData("api/productos")]
     [InlineData("api/categorias/ubicaciones")]
     [InlineData("api/marcas/paises")]
-    [InlineData("api/historico/d0000000-0000-0000-0000-000000000001")]
+    [InlineData("api/historico/6750d0000000000000000001")]
     public async Task Vendedor_Responde403_EnLosCuatroControladores(string ruta)
     {
         using var respuesta = await GetAsync(ruta, TokensDePrueba.Vendedor());
 
         Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("api/productos/123")]
+    [InlineData("api/productos/123/edicion")]
+    [InlineData("api/categorias/123")]
+    [InlineData("api/marcas/123")]
+    [InlineData("api/historico/123")]
+    [InlineData("api/productos/6750D0000000000000000001")]
+    [InlineData("api/productos?categoriaId=123")]
+    [InlineData("api/productos?marcaId=123")]
+    public async Task IdentificadorInvalido_Responde400(string ruta)
+    {
+        using var respuesta = await GetAsync(
+            ruta, TokensDePrueba.Admin());
+
+        Assert.Equal(
+            HttpStatusCode.BadRequest,
+            respuesta.StatusCode);
     }
 
     [Fact]

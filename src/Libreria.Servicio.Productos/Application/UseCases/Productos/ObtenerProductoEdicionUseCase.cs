@@ -18,11 +18,18 @@ public sealed class ObtenerProductoEdicionUseCase
     }
 
     public async Task<Result<ProductoEdicion>> EjecutarAsync(
-        Guid publicId)
+        string id)
     {
+        if (!IdentificadorMongo.EsValido(id))
+        {
+            return Result<ProductoEdicion>.Fallo(Result.Validacion(
+                nameof(id),
+                "El identificador debe tener 24 caracteres hexadecimales en minúscula."));
+        }
+
         var producto =
-            await _productos.ObtenerPorPublicIdAsync(
-                publicId,
+            await _productos.ObtenerPorIdAsync(
+                id,
                 true);
 
         if (producto is null)
@@ -49,10 +56,10 @@ public sealed class ObtenerProductoEdicionUseCase
             PrecioVenta = producto.PrecioVenta,
             CostoAdquisicion =
                 producto.CostoAdquisicionActual,
-            CategoriaPublicId =
-                producto.Categoria.PublicId,
-            MarcaPublicId =
-                producto.Marca.PublicId
+            CategoriaId =
+                producto.Categoria.Id,
+            MarcaId =
+                producto.Marca.Id
         };
 
         return Result<ProductoEdicion>.Exito(
@@ -61,13 +68,13 @@ public sealed class ObtenerProductoEdicionUseCase
                 categorias
                     .Select(item =>
                         new CategoriaProductoOption(
-                            item.PublicId,
+                            item.Id,
                             item.Nombre))
                     .ToList(),
                 marcas
                     .Select(item =>
                         new MarcaProductoOption(
-                            item.PublicId,
+                            item.Id,
                             item.Nombre))
                     .ToList()));
     }

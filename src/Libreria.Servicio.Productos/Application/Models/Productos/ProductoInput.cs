@@ -16,7 +16,7 @@ public sealed class ProductoInput
 
     public decimal CostoAdquisicion { get; set; }
 
-    public Guid CategoriaPublicId { get; set; }
+    public string CategoriaId { get; set; } = string.Empty;
 
-    public Guid MarcaPublicId { get; set; }
+    public string MarcaId { get; set; } = string.Empty;
 }

@@ -27,7 +27,7 @@ public static class TokensDePrueba
 
     public static string Admin() => Crear(SubAdmin, "admin", ["Administrador"]);
 
-    public static string Vendedor() => Crear(SubVendedor, "vendedor", ["Vendedor"]);
+    public static string Vendedor() => Crear(SubVendedor, "vendedor", ["Vendedor"], usuarioId: "2");
 
     public static string Vencido() =>
         Crear(SubAdmin, "admin", ["Administrador"], emitido: DateTime.UtcNow.AddHours(-2), vence: DateTime.UtcNow.AddMinutes(-5));
@@ -57,7 +57,8 @@ public static class TokensDePrueba
         string emisor = Emisor,
         DateTime? emitido = null,
         DateTime? vence = null,
-        RsaSecurityKey? clave = null)
+        RsaSecurityKey? clave = null,
+        string? usuarioId = "1")
     {
         var ahora = emitido ?? DateTime.UtcNow;
         var claims = new Dictionary<string, object>
@@ -67,6 +68,13 @@ public static class TokensDePrueba
             ["name"] = usuario,
             ["roles"] = roles
         };
+        if (usuarioId is not null)
+        {
+            claims["usuario_id"] = int.TryParse(usuarioId, out var id)
+                ? (object)id
+                : usuarioId;
+        }
+
         if (audiencia is not null)
         {
             claims["aud"] = audiencia;

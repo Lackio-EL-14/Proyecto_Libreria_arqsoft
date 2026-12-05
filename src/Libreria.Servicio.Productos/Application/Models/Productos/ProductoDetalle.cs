@@ -1,7 +1,7 @@
 namespace Libreria.Servicio.Productos.Application.Models.Productos;
 
 public sealed record ProductoDetalle(
-    Guid PublicId,
+    string Id,
     string Nombre,
     string? DescripcionEspecifica,
     bool EsPerecedero,
@@ -9,11 +9,11 @@ public sealed record ProductoDetalle(
     int Stock,
     decimal PrecioVenta,
     decimal CostoAdquisicionActual,
-    Guid CategoriaPublicId,
+    string CategoriaId,
     string Categoria,
-    Guid MarcaPublicId,
+    string MarcaId,
     string Marca,
-    Guid? UsuarioCreacionId,
+    int UsuarioCreacionId,
     DateTime FechaCreacion,
-    Guid? UsuarioModificacionId,
+    int? UsuarioModificacionId,
     DateTime? FechaModificacion);
