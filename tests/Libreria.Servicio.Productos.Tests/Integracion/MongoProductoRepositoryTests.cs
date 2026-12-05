@@ -86,6 +86,101 @@ public sealed class MongoProductoRepositoryTests
             historico.Motivo);
     }
 
+    [MongoFact]
+    public async Task Consultas_para_venta_respetan_filtros_e_identificadores()
+    {
+        MongoSerialization.Configurar();
+
+        var cadena = Environment.GetEnvironmentVariable(
+            MongoFactAttribute.Variable)!;
+
+        var mongoUrl = new MongoUrl(cadena);
+        var cliente = new MongoClient(mongoUrl);
+        var database = cliente.GetDatabase(mongoUrl.DatabaseName);
+        var context = new MongoContext(database);
+
+        var repository = new MongoProductoRepository(
+            context, new UsuarioFijo());
+
+        var prefijo = $"US155-{Guid.NewGuid():N}";
+
+        Producto Crear(string nombre, bool estado, int stock) => new()
+        {
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
+            Nombre = nombre,
+            Estado = estado,
+            Stock = stock,
+            PrecioVenta = 15m,
+            CostoAdquisicionActual = 10m,
+            UsuarioCreacionId = 1,
+            FechaCreacion = DateTime.UtcNow
+        };
+
+        var activo = Crear($"{prefijo} Disponible", true, 10);
+        var agotado = Crear($"{prefijo} Agotado", true, 0);
+        var inactivo = Crear($"{prefijo} Inactivo", false, 20);
+
+        var soloDescripcion = Crear(
+            $"Otro-{Guid.NewGuid():N}", true, 10);
+
+        soloDescripcion.DescripcionEspecifica = prefijo;
+
+        var productos = new[]
+        {
+            activo, agotado, inactivo, soloDescripcion
+        };
+
+        var ids = productos.Select(p => p.Id).ToArray();
+
+        var coleccion = database.GetCollection<Producto>("productos");
+
+        try
+        {
+            await coleccion.InsertManyAsync(productos);
+
+            var encontrados = await repository.BuscarDisponiblesAsync(
+                prefijo.ToUpperInvariant());
+
+            Assert.Equal(activo.Id, Assert.Single(encontrados).Id);
+
+            var sinCoincidencias =
+                await repository.BuscarDisponiblesAsync(prefijo + ".*");
+
+            Assert.Empty(sinCoincidencias);
+
+            var paraVenta = await repository.ObtenerPorIdsAsync(
+                new[]
+                {
+                    activo.Id,
+                    agotado.Id,
+                    inactivo.Id,
+                    activo.Id,
+                    "ffffffffffffffffffffffff"
+                });
+
+            Assert.Equal(3, paraVenta.Count);
+
+            Assert.Contains(paraVenta,
+                p => p.Id == activo.Id
+                    && p.PrecioVenta == 15m
+                    && p.CostoAdquisicionActual == 10m);
+
+            Assert.Contains(paraVenta,
+                p => p.Id == agotado.Id && p.Stock == 0);
+
+            Assert.Contains(paraVenta,
+                p => p.Id == inactivo.Id && !p.Estado);
+
+            Assert.DoesNotContain(paraVenta,
+                p => p.Id == soloDescripcion.Id);
+        }
+        finally
+        {
+            await coleccion.DeleteManyAsync(
+                Builders<Producto>.Filter.In(p => p.Id, ids));
+        }
+    }
+
     private sealed class UsuarioFijo : IUsuarioActual
     {
         public int? UsuarioId => 1;

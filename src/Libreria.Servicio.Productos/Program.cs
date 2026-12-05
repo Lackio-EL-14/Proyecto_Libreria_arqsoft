@@ -70,6 +70,8 @@ builder.Services.AddScoped<
 
 
 builder.Services.AddScoped<ObtenerListadoProductosUseCase>();
+builder.Services.AddScoped<BuscarProductosUseCase>();
+builder.Services.AddScoped<ObtenerProductosParaVentaUseCase>();
 builder.Services.AddScoped<ObtenerDetalleProductoUseCase>();
 
 builder.Services.AddScoped<
