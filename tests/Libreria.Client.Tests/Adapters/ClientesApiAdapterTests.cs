@@ -1,24 +1,25 @@
-using Libreria.Client.Tests.Clients;
 using System.Net;
 using Libreria.Client.Adapters.Clientes;
 using Libreria.Client.Clients.Common;
 using Libreria.Client.DTOs.Clientes;
+using Libreria.Client.Tests.Clients;
 
 namespace Libreria.Client.Tests.Adapters;
-/// <summary>US-116: el adaptador arma las rutas del contrato de Clientes y traduce sus respuestas.</summary>
+
 public sealed class ClientesApiAdapterTests
 {
-    private static readonly Guid PublicId = Guid.Parse("c0000000-0000-0000-0000-000000000002");
+    private const int ClienteId = 2;
 
     private const string ClienteJson = """
-        {"publicId":"c0000000-0000-0000-0000-000000000002","ciNit":"4567890",
+        {"id":2,"ciNit":"4567890",
          "razonSocial":"María Fernanda Quispe Choque","correo":"maria.quispe@correo.bo","estado":true,
-         "fechaCreacion":"2026-11-14T10:00:00","usuarioCreacionId":"a0000000-0000-0000-0000-000000000001",
+         "fechaCreacion":"2026-11-14T10:00:00","usuarioCreacionId":1,
          "fechaModificacion":null,"usuarioModificacionId":null}
         """;
 
     private static (ClientesApiAdapter Cliente, ManejadorHttpFalso Manejador) Crear(
-        HttpStatusCode estado, string cuerpo = "")
+        HttpStatusCode estado,
+        string cuerpo = "")
     {
         var manejador = new ManejadorHttpFalso(estado, cuerpo);
         return (new ClientesApiAdapter(ManejadorHttpFalso.CrearFabrica(manejador)), manejador);
@@ -50,8 +51,8 @@ public sealed class ClientesApiAdapterTests
             "http://localhost:5080/api/clientes?busqueda=Mar%C3%ADa%20Quispe&orden=FechaCreacion&descendente=true&estado=",
             manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
         var leido = Assert.Single(clientes);
-        Assert.Equal(PublicId, leido.PublicId);
-        Assert.Equal(Guid.Parse("a0000000-0000-0000-0000-000000000001"), leido.UsuarioCreacionId);
+        Assert.Equal(ClienteId, leido.Id);
+        Assert.Equal(1, leido.UsuarioCreacionId);
     }
 
     [Fact]
@@ -59,8 +60,8 @@ public sealed class ClientesApiAdapterTests
     {
         var (cliente, manejador) = Crear(HttpStatusCode.NotFound);
 
-        Assert.Null(await cliente.ObtenerClienteAsync(PublicId));
-        Assert.Equal($"http://localhost:5080/api/clientes/{PublicId}", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
+        Assert.Null(await cliente.ObtenerClienteAsync(ClienteId));
+        Assert.Equal($"http://localhost:5080/api/clientes/{ClienteId}", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
     }
 
     [Fact]
@@ -107,11 +108,11 @@ public sealed class ClientesApiAdapterTests
             """{"status":409,"detail":"Ya existe un cliente registrado con ese CI/NIT.","errors":{"CiNit":["Ya existe un cliente registrado con ese CI/NIT."]}}""");
 
         var resultado = await cliente.ActualizarClienteAsync(
-            PublicId, new ClienteInput { CiNit = "9999999", RazonSocial = "María" });
+            ClienteId, new ClienteInput { CiNit = "9999999", RazonSocial = "María" });
 
         Assert.False(resultado.Exitoso);
         Assert.Equal(HttpMethod.Put, manejador.UltimaPeticion!.Method);
-        Assert.Equal($"http://localhost:5080/api/clientes/{PublicId}", manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
+        Assert.Equal($"http://localhost:5080/api/clientes/{ClienteId}", manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
         Assert.Contains("Ya existe un cliente registrado con ese CI/NIT.", resultado.Errores.Values);
     }
 
@@ -122,11 +123,11 @@ public sealed class ClientesApiAdapterTests
     {
         var (cliente, manejador) = Crear(HttpStatusCode.NoContent);
 
-        var resultado = await cliente.CambiarEstadoClienteAsync(PublicId, activo);
+        var resultado = await cliente.CambiarEstadoClienteAsync(ClienteId, activo);
 
         Assert.True(resultado.Exitoso);
         Assert.Equal(HttpMethod.Patch, manejador.UltimaPeticion!.Method);
-        Assert.Equal($"http://localhost:5080/api/clientes/{PublicId}/estado", manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
+        Assert.Equal($"http://localhost:5080/api/clientes/{ClienteId}/estado", manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
         Assert.Equal(cuerpoEsperado, manejador.UltimoCuerpo);
     }
 
@@ -135,7 +136,7 @@ public sealed class ClientesApiAdapterTests
     {
         var cliente = new ClientesApiAdapter(ManejadorHttpFalso.CrearFabrica(new ManejadorSinConexion()));
 
-        var resultado = await cliente.CambiarEstadoClienteAsync(PublicId, false);
+        var resultado = await cliente.CambiarEstadoClienteAsync(ClienteId, false);
 
         Assert.False(resultado.Exitoso);
         Assert.Equal("El servicio de Clientes no está disponible en este momento. Intente nuevamente en unos minutos.", resultado.Errores[string.Empty]);
@@ -146,7 +147,7 @@ public sealed class ClientesApiAdapterTests
     {
         var (cliente, _) = Crear(HttpStatusCode.Forbidden, """{"title":"Acceso denegado.","status":403}""");
 
-        var resultado = await cliente.CambiarEstadoClienteAsync(PublicId, false);
+        var resultado = await cliente.CambiarEstadoClienteAsync(ClienteId, false);
 
         Assert.Equal("No tiene permiso para realizar esta operación.", resultado.Errores[string.Empty]);
     }
@@ -159,7 +160,7 @@ public sealed class ClientesApiAdapterTests
     {
         var (cliente, _) = Crear(estado);
 
-        var resultado = await cliente.CambiarEstadoClienteAsync(PublicId, false);
+        var resultado = await cliente.CambiarEstadoClienteAsync(ClienteId, false);
 
         Assert.Equal("El servicio de Clientes no está disponible en este momento. Intente nuevamente en unos minutos.", resultado.Errores[string.Empty]);
         Assert.DoesNotContain("HTTP", resultado.Errores[string.Empty]);
@@ -170,7 +171,7 @@ public sealed class ClientesApiAdapterTests
     {
         var cliente = new ClientesApiAdapter(ManejadorHttpFalso.CrearFabrica(new ManejadorConTiempoAgotado()));
 
-        var resultado = await cliente.CambiarEstadoClienteAsync(PublicId, false);
+        var resultado = await cliente.CambiarEstadoClienteAsync(ClienteId, false);
 
         Assert.False(resultado.Exitoso);
         Assert.Contains("no está disponible", resultado.Errores[string.Empty]);

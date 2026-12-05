@@ -1,22 +1,22 @@
+using System.Globalization;
 using Libreria.Client.Adapters.Clientes;
 using Libreria.Client.DTOs.Clientes;
 using Libreria.Client.DTOs.Usuarios;
+using Libreria.Client.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Libreria.Client.Pages.Clientes;
 
-/// <summary>
-/// Listado de clientes con búsqueda, filtro de estado y orden por columna (lo resuelve el MS).
-/// Baja y reactivación solo para Administrador.
-/// </summary>
 public class IndexModel : PageModel
 {
     private readonly IClientesApi _clientes;
+    private readonly IUrlProtector _protector;
 
-    public IndexModel(IClientesApi clientes)
+    public IndexModel(IClientesApi clientes, IUrlProtector protector)
     {
         _clientes = clientes;
+        _protector = protector;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -37,6 +37,9 @@ public class IndexModel : PageModel
 
     public bool HayFiltros => !string.IsNullOrWhiteSpace(Busqueda) || Estado != EstadoFiltroClientes.Activos;
 
+    public string ProtegerId(int id) =>
+        _protector.Cifrar(id.ToString(CultureInfo.InvariantCulture));
+
     public async Task OnGetAsync()
     {
         Busqueda = Busqueda?.Trim();
@@ -44,13 +47,12 @@ public class IndexModel : PageModel
             new FiltroClientes(Busqueda, Estado, Orden, Descendente));
     }
 
-    public Task<IActionResult> OnPostDarDeBajaAsync(Guid publicId) =>
-        CambiarEstadoAsync(publicId, activo: false, "Cliente dado de baja correctamente.");
+    public Task<IActionResult> OnPostDarDeBajaAsync(string? id) =>
+        ChangeStatusFromProtectedIdAsync(id, activo: false, "Cliente dado de baja correctamente.");
 
-    public Task<IActionResult> OnPostReactivarAsync(Guid publicId) =>
-        CambiarEstadoAsync(publicId, activo: true, "Cliente reactivado correctamente.");
+    public Task<IActionResult> OnPostReactivarAsync(string? id) =>
+        ChangeStatusFromProtectedIdAsync(id, activo: true, "Cliente reactivado correctamente.");
 
-    /// <summary>Ruta de un encabezado: misma columna invierte el sentido; otra columna empieza ascendente.</summary>
     public Dictionary<string, string?> RutaOrden(OrdenClientes columna) => new()
     {
         ["busqueda"] = Busqueda,
@@ -65,14 +67,27 @@ public class IndexModel : PageModel
     public string IndicadorOrden(OrdenClientes columna) =>
         columna != Orden ? string.Empty : Descendente ? "▼" : "▲";
 
-    private async Task<IActionResult> CambiarEstadoAsync(Guid publicId, bool activo, string mensajeExito)
+    private async Task<IActionResult> ChangeStatusFromProtectedIdAsync(
+        string? protectedId,
+        bool activo,
+        string mensajeExito)
     {
         if (!PuedeCambiarEstado)
         {
             return Forbid();
         }
 
-        var resultado = await _clientes.CambiarEstadoClienteAsync(publicId, activo);
+        if (TryDecryptId(protectedId) is not int clientId)
+        {
+            return BadRequest();
+        }
+
+        return await ChangeStatusAsync(clientId, activo, mensajeExito);
+    }
+
+    private async Task<IActionResult> ChangeStatusAsync(int clientId, bool activo, string mensajeExito)
+    {
+        var resultado = await _clientes.CambiarEstadoClienteAsync(clientId, activo);
         if (resultado.Exitoso)
         {
             TempData["MensajeExito"] = mensajeExito;
@@ -83,8 +98,21 @@ public class IndexModel : PageModel
                 ?? "No se pudo cambiar el estado del cliente.";
         }
 
-        // Vuelve al listado por defecto (activos): el cliente dado de baja desaparece
-        // y el reactivado aparece, así el resultado se ve de inmediato.
         return RedirectToPage("./Index");
     }
+
+    private int? TryDecryptId(string? protectedId)
+    {
+        if (string.IsNullOrWhiteSpace(protectedId))
+        {
+            return null;
+        }
+
+        return ParsePositiveInt(_protector.Descifrar(protectedId));
+    }
+
+    private static int? ParsePositiveInt(string? decrypted) =>
+        int.TryParse(decrypted, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id
+            : null;
 }
