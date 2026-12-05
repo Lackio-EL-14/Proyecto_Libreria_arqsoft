@@ -15,13 +15,13 @@ public sealed class ObtenerHistoricoProductoUseCase
     }
 
     public async Task<Result<HistoricoProducto>> EjecutarAsync(
-        Guid productoPublicId)
+        string productoId)
     {
-        if (productoPublicId == Guid.Empty)
+        if (!IdentificadorMongo.EsValido(productoId))
         {
             return Result<HistoricoProducto>.Fallo(
                 Result.Validacion(
-                    "ProductoPublicId",
+                    "ProductoId",
                     "Seleccione un producto válido."));
         }
 
@@ -29,7 +29,7 @@ public sealed class ObtenerHistoricoProductoUseCase
 
         var producto =
             await repository.ObtenerProductoAsync(
-                productoPublicId);
+                productoId);
 
         if (producto is null)
         {
@@ -40,7 +40,7 @@ public sealed class ObtenerHistoricoProductoUseCase
 
         var registros =
             await repository.ObtenerHistoricoAsync(
-                productoPublicId);
+                productoId);
 
         // Calculamos costo anterior y variación cronológicamente.
         var ordenados = registros
@@ -66,7 +66,7 @@ public sealed class ObtenerHistoricoProductoUseCase
                     variacion,
                     item.FechaVencimiento,
                     item.Motivo,
-                    item.UsuarioCreacionId == Guid.Empty
+                    item.UsuarioCreacionId <= 0
                         ? null
                         : item.UsuarioCreacionId.ToString()));
 
@@ -78,7 +78,7 @@ public sealed class ObtenerHistoricoProductoUseCase
 
         return Result<HistoricoProducto>.Exito(
             new HistoricoProducto(
-                producto.PublicId,
+                producto.Id,
                 producto.Nombre,
                 producto.Estado,
                 historial));

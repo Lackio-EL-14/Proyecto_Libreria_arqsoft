@@ -9,6 +9,7 @@ namespace Libreria.Servicio.Productos.Application.UseCases.Marcas;
 
 public sealed class ActualizarMarcaUseCase
 {
+    private readonly IUsuarioActual _usuarioActual;
     private readonly CrudRepositoryFactory<Marca> _factory;
     private readonly MarcaValidator _validator;
     private readonly IProductoRepository _productos;
@@ -16,22 +17,38 @@ public sealed class ActualizarMarcaUseCase
     public ActualizarMarcaUseCase(
         CrudRepositoryFactory<Marca> factory,
         MarcaValidator validator,
-        IProductoRepository productos)
+        IProductoRepository productos,
+        IUsuarioActual usuarioActual)
     {
+        _usuarioActual = usuarioActual;
         _factory = factory;
         _validator = validator;
         _productos = productos;
     }
 
     public async Task<Result> EjecutarAsync(
-        Guid publicId,
+        string id,
         MarcaInput input)
     {
+        if (!IdentificadorMongo.EsValido(id))
+        {
+            return Result.Validacion(
+                nameof(id),
+                "El identificador debe tener 24 caracteres hexadecimales en minúscula.");
+        }
+
+        if (_usuarioActual.UsuarioId is not int usuarioId || usuarioId <= 0)
+        {
+            return Result.Validacion(
+                nameof(IUsuarioActual.UsuarioId),
+                "No se pudo identificar al usuario que realiza la operación.");
+        }
+
         var repository = _factory.CrearRepositorio();
 
         var actual =
-            await repository.ObtenerPorPublicIdAsync(
-                publicId,
+            await repository.ObtenerPorIdAsync(
+                id,
                 true);
 
         if (actual is null)
@@ -43,7 +60,7 @@ public sealed class ActualizarMarcaUseCase
         var validacion =
             await _validator.ValidarAsync(
                 input,
-                publicId);
+                id);
 
         if (!validacion.EsExito)
             return validacion;
@@ -71,7 +88,7 @@ public sealed class ActualizarMarcaUseCase
         if (cambioNombre)
         {
             await _productos.ActualizarMarcaEmbebidaAsync(
-                publicId,
+                id,
                 input.Nombre);
         }
 

@@ -7,13 +7,13 @@ public interface ICatalogoProductoRepository
     Task<IReadOnlyList<Categoria>> ObtenerCategoriasActivasAsync();
 
     Task<IReadOnlyList<Marca>> ObtenerMarcasActivasAsync();
-    Task<Categoria?> ObtenerCategoriaActivaAsync(Guid publicId);
+    Task<Categoria?> ObtenerCategoriaActivaAsync(string id);
 
-    Task<Marca?> ObtenerMarcaActivaAsync(Guid publicId);
+    Task<Marca?> ObtenerMarcaActivaAsync(string id);
 
-    Task<bool> ExisteCategoriaActivaAsync(Guid publicId);
+    Task<bool> ExisteCategoriaActivaAsync(string id);
 
-    Task<bool> ExisteMarcaActivaAsync(Guid publicId);
+    Task<bool> ExisteMarcaActivaAsync(string id);
 
 
 }

@@ -1,3 +1,4 @@
+using Libreria.Servicio.Productos.Domain;
 using Libreria.Servicio.Productos.Infrastructure.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Libreria.Servicio.Productos.Application.Models.Productos;
@@ -43,16 +44,35 @@ public sealed class ProductosController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Listar(
         [FromQuery] string? busqueda,
-        [FromQuery] Guid? categoriaPublicId,
-        [FromQuery] Guid? marcaPublicId,
+        [FromQuery] string? categoriaId,
+        [FromQuery] string? marcaId,
         [FromQuery] bool? estado,
         [FromQuery] OrdenProductos orden = OrdenProductos.Nombre,
         [FromQuery] bool descendente = false)
     {
+        var errores = new Dictionary<string, string>();
+
+        if (categoriaId is not null &&
+            !IdentificadorMongo.EsValido(categoriaId))
+        {
+            errores[nameof(categoriaId)] =
+                "El identificador de categoría no es válido.";
+        }
+
+        if (marcaId is not null &&
+            !IdentificadorMongo.EsValido(marcaId))
+        {
+            errores[nameof(marcaId)] =
+                "El identificador de marca no es válido.";
+        }
+
+        if (errores.Count > 0)
+            return Result.Validacion(errores).AActionResult();
+
         var resultado = await _listar.EjecutarAsync(
             busqueda,
-            categoriaPublicId,
-            marcaPublicId,
+            categoriaId,
+            marcaId,
             estado,
             orden,
             descendente);
@@ -67,20 +87,20 @@ public sealed class ProductosController : ControllerBase
         return Ok(resultado);
     }
 
-    [HttpGet("{publicId:guid}")]
-    public async Task<IActionResult> Obtener(Guid publicId)
+    [HttpGet("{id}")]
+    public async Task<IActionResult> Obtener(string id)
     {
         var resultado =
-            await _obtenerDetalle.EjecutarAsync(publicId);
+            await _obtenerDetalle.EjecutarAsync(id);
 
         return resultado.AActionResult(Ok);
     }
 
-    [HttpGet("{publicId:guid}/edicion")]
-    public async Task<IActionResult> ObtenerEdicion(Guid publicId)
+    [HttpGet("{id}/edicion")]
+    public async Task<IActionResult> ObtenerEdicion(string id)
     {
         var resultado =
-            await _obtenerEdicion.EjecutarAsync(publicId);
+            await _obtenerEdicion.EjecutarAsync(id);
 
         return resultado.AActionResult(Ok);
     }
@@ -92,47 +112,47 @@ public sealed class ProductosController : ControllerBase
         var resultado =
             await _crear.EjecutarAsync(input);
 
-        return resultado.AActionResult(publicId =>
+        return resultado.AActionResult(id =>
             CreatedAtAction(
                 nameof(Obtener),
-                new { publicId },
-                new { publicId }));
+                new { id },
+                new { id }));
     }
 
-    [HttpPut("{publicId:guid}")]
+    [HttpPut("{id}")]
     public async Task<IActionResult> Actualizar(
-        Guid publicId,
+        string id,
         [FromBody] ProductoInput input)
     {
         var resultado =
             await _actualizar.EjecutarAsync(
-                publicId,
+                id,
                 input);
 
         return resultado.AActionResult();
     }
 
     // Ruta histórica que ya consume el Front.
-    [HttpPatch("{publicId:guid}/baja")]
-    public async Task<IActionResult> DarDeBaja(Guid publicId)
+    [HttpPatch("{id}/baja")]
+    public async Task<IActionResult> DarDeBaja(string id)
     {
         var resultado =
             await _cambiarEstado.EjecutarAsync(
-                publicId,
+                id,
                 false);
 
         return resultado.AActionResult();
     }
 
     // Permite también reactivación sin cambiar la ruta /baja existente.
-    [HttpPatch("{publicId:guid}/estado")]
+    [HttpPatch("{id}/estado")]
     public async Task<IActionResult> CambiarEstado(
-        Guid publicId,
+        string id,
         [FromQuery] bool nuevoEstado)
     {
         var resultado =
             await _cambiarEstado.EjecutarAsync(
-                publicId,
+                id,
                 nuevoEstado);
 
         return resultado.AActionResult();

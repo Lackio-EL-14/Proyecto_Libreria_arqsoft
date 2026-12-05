@@ -19,13 +19,13 @@ public sealed class ProductoValidator
 
     public async Task<Result> ValidarAsync(
         ProductoInput input,
-        Guid? excluirPublicId = null)
+        string? excluirId = null)
     {
         var errores = new Dictionary<string, string>();
 
-        input.Nombre = input.Nombre?.Trim() ?? string.Empty;
+        input.Nombre = Texto.Normalizar(input.Nombre);
         input.DescripcionEspecifica =
-            input.DescripcionEspecifica?.Trim();
+            Texto.NormalizarOpcional(input.DescripcionEspecifica);
 
         if (string.IsNullOrWhiteSpace(input.Nombre))
         {
@@ -63,27 +63,27 @@ public sealed class ProductoValidator
             input.FechaVencimiento = null;
         }
 
-        if (input.CategoriaPublicId == Guid.Empty)
+        if (!IdentificadorMongo.EsValido(input.CategoriaId))
         {
-            errores["CategoriaPublicId"] =
+            errores["CategoriaId"] =
                 "Seleccione una categoría.";
         }
         else if (!await _catalogos.ExisteCategoriaActivaAsync(
-                     input.CategoriaPublicId))
+                     input.CategoriaId))
         {
-            errores["CategoriaPublicId"] =
+            errores["CategoriaId"] =
                 "La categoría seleccionada no existe o está inactiva.";
         }
 
-        if (input.MarcaPublicId == Guid.Empty)
+        if (!IdentificadorMongo.EsValido(input.MarcaId))
         {
-            errores["MarcaPublicId"] =
+            errores["MarcaId"] =
                 "Seleccione una marca.";
         }
         else if (!await _catalogos.ExisteMarcaActivaAsync(
-                     input.MarcaPublicId))
+                     input.MarcaId))
         {
-            errores["MarcaPublicId"] =
+            errores["MarcaId"] =
                 "La marca seleccionada no existe o está inactiva.";
         }
 
@@ -91,7 +91,7 @@ public sealed class ProductoValidator
             && await _productos.ExisteValorAsync(
                 "Nombre",
                 input.Nombre,
-                excluirPublicId))
+                excluirId))
         {
             errores["Nombre"] =
                 "Ya existe un producto con ese nombre.";

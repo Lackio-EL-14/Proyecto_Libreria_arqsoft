@@ -35,7 +35,7 @@ internal static class MensajesDePrueba
 }
 
 /// <summary>Estrategia de prueba: registra lo que recibió y quién era el usuario actual en su scope.</summary>
-internal sealed class ManejadorDePrueba(string routingKey, UsuarioActualDesdeMensaje usuarioActual, RegistroDeManejo registro) : IManejadorEvento
+internal sealed class ManejadorDePrueba(string routingKey, IUsuarioActual usuarioActual, RegistroDeManejo registro) : IManejadorEvento
 {
     public string RoutingKey { get; } = routingKey;
 

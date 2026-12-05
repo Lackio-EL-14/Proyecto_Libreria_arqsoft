@@ -16,14 +16,21 @@ public sealed class ObtenerMarcaUseCase
     }
 
     public async Task<Result<MarcaItem>> EjecutarAsync(
-        Guid publicId,
+        string id,
         bool estadoEsperado)
     {
+        if (!IdentificadorMongo.EsValido(id))
+        {
+            return Result<MarcaItem>.Fallo(Result.Validacion(
+                nameof(id),
+                "El identificador debe tener 24 caracteres hexadecimales en minúscula."));
+        }
+
         var repository = _factory.CrearRepositorio();
 
         var marca =
-            await repository.ObtenerPorPublicIdAsync(
-                publicId,
+            await repository.ObtenerPorIdAsync(
+                id,
                 estadoEsperado);
 
         if (marca is null)
@@ -34,11 +41,11 @@ public sealed class ObtenerMarcaUseCase
         }
 
         var tieneProductos =
-            await repository.TieneRelacionesAsync(publicId);
+            await repository.TieneRelacionesAsync(id);
 
         return Result<MarcaItem>.Exito(
             new MarcaItem(
-                marca.PublicId,
+                marca.Id,
                 marca.Nombre,
                 marca.Descripcion,
                 marca.PaisOrigen,

@@ -1,4 +1,5 @@
 using System.Threading;
+using Libreria.Servicio.Productos.Domain.Entities;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Conventions;
@@ -15,7 +16,8 @@ public static class MongoSerialization
         if (Interlocked.Exchange(ref _configurada, 1) == 1)
             return;
 
-        // Los scripts semilla guardan los GUID como string.
+        // Los identificadores GUID de mensajería conservan
+        // su representación como texto.
         BsonSerializer.RegisterSerializer(
             new GuidSerializer(BsonType.String));
 
@@ -31,5 +33,39 @@ public static class MongoSerialization
             tipo => tipo.Namespace?.StartsWith(
                 "Libreria.Servicio.Productos",
                 StringComparison.Ordinal) == true);
+
+        // Las referencias embebidas utilizan id como string,
+        // no _id como los documentos principales.
+        BsonClassMap.RegisterClassMap<ReferenciaCatalogo>(mapa =>
+        {
+            mapa.MapMember(x => x.Id)
+                .SetElementName("id");
+
+            mapa.MapMember(x => x.Nombre)
+                .SetElementName("nombre");
+
+            mapa.SetIgnoreExtraElements(true);
+        });
+
+        BsonClassMap.RegisterClassMap<Producto>(mapa =>
+        {
+            mapa.AutoMap();
+            mapa.MapIdMember(x => x.Id)
+                .SetSerializer(new StringSerializer(BsonType.ObjectId));
+        });
+
+        BsonClassMap.RegisterClassMap<Categoria>(mapa =>
+        {
+            mapa.AutoMap();
+            mapa.MapIdMember(x => x.Id)
+                .SetSerializer(new StringSerializer(BsonType.ObjectId));
+        });
+
+        BsonClassMap.RegisterClassMap<Marca>(mapa =>
+        {
+            mapa.AutoMap();
+            mapa.MapIdMember(x => x.Id)
+                .SetSerializer(new StringSerializer(BsonType.ObjectId));
+        });
     }
 }

@@ -169,10 +169,10 @@ public sealed class ProcesadorMensajesTests
         servicios.AddSingleton(registro);
         servicios.AgregarIdempotenciaEnMemoria();
         servicios.AddScoped<ContextoMensaje>();
-        servicios.AddScoped<UsuarioActualDesdeMensaje>();
+        servicios.AddScoped<IUsuarioActual, UsuarioActualDesdeMensaje>();
         servicios.AddScoped<DespachadorEventos>();
         servicios.AddScoped<IManejadorEvento>(sp =>
-            new ManejadorDePrueba(RoutingKey, sp.GetRequiredService<UsuarioActualDesdeMensaje>(), sp.GetRequiredService<RegistroDeManejo>()));
+            new ManejadorDePrueba(RoutingKey, sp.GetRequiredService<IUsuarioActual>(), sp.GetRequiredService<RegistroDeManejo>()));
 
         var proveedor = servicios.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
         return (

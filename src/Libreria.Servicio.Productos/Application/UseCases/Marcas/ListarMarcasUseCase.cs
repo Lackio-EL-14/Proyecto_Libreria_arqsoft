@@ -28,7 +28,7 @@ public sealed class ListarMarcasUseCase
         {
             var tieneProductos =
                 await repository.TieneRelacionesAsync(
-                    marca.PublicId);
+                    marca.Id);
 
             resultado.Add(Mapear(marca, tieneProductos));
         }
@@ -41,7 +41,7 @@ public sealed class ListarMarcasUseCase
         bool tieneProductos)
     {
         return new MarcaItem(
-            marca.PublicId,
+            marca.Id,
             marca.Nombre,
             marca.Descripcion,
             marca.PaisOrigen,

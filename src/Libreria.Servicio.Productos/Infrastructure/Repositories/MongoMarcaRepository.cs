@@ -50,14 +50,14 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
             .ToListAsync();
     }
 
-    public async Task<Marca?> ObtenerPorPublicIdAsync(
-        Guid publicId,
+    public async Task<Marca?> ObtenerPorIdAsync(
+        string id,
         bool estadoEsperado)
     {
         var filtro =
             Builders<Marca>.Filter.Eq(
-                marca => marca.PublicId,
-                publicId)
+                marca => marca.Id,
+                id)
             & Builders<Marca>.Filter.Eq(
                 marca => marca.Estado,
                 estadoEsperado);
@@ -69,15 +69,17 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
 
     public async Task CrearAsync(Marca entidad)
     {
-        entidad.PublicId =
-            entidad.PublicId == Guid.Empty
-                ? Guid.NewGuid()
-                : entidad.PublicId;
+        var usuarioId = _usuarioActual.ExigirUsuarioId();
+
+        entidad.Id =
+            string.IsNullOrEmpty(entidad.Id)
+                ? ObjectId.GenerateNewId().ToString()
+                : entidad.Id;
 
         entidad.Estado = true;
         entidad.FechaCreacion = DateTime.UtcNow;
         entidad.FechaModificacion = null;
-        entidad.UsuarioCreacionId = _usuarioActual.UsuarioId;
+        entidad.UsuarioCreacionId = usuarioId;
         entidad.UsuarioModificacionId = null;
 
         await _context.Marcas.InsertOneAsync(entidad);
@@ -85,10 +87,12 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
 
     public async Task<bool> ActualizarAsync(Marca entidad)
     {
+        var usuarioId = _usuarioActual.ExigirUsuarioId();
+
         var filtro =
             Builders<Marca>.Filter.Eq(
-                marca => marca.PublicId,
-                entidad.PublicId)
+                marca => marca.Id,
+                entidad.Id)
             & Builders<Marca>.Filter.Eq(
                 marca => marca.Estado,
                 true);
@@ -101,7 +105,7 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
             .Set(marca => marca.FechaModificacion, DateTime.UtcNow)
             .Set(
                 marca => marca.UsuarioModificacionId,
-                _usuarioActual.UsuarioId);
+                usuarioId);
 
         var resultado = await _context.Marcas.UpdateOneAsync(
             filtro,
@@ -111,13 +115,15 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
     }
 
     public async Task<bool> CambiarEstadoAsync(
-        Guid publicId,
+        string id,
         bool nuevoEstado)
     {
+        var usuarioId = _usuarioActual.ExigirUsuarioId();
+
         var filtro =
             Builders<Marca>.Filter.Eq(
-                marca => marca.PublicId,
-                publicId)
+                marca => marca.Id,
+                id)
             & Builders<Marca>.Filter.Eq(
                 marca => marca.Estado,
                 !nuevoEstado);
@@ -127,7 +133,7 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
             .Set(marca => marca.FechaModificacion, DateTime.UtcNow)
             .Set(
                 marca => marca.UsuarioModificacionId,
-                _usuarioActual.UsuarioId);
+                usuarioId);
 
         var resultado = await _context.Marcas.UpdateOneAsync(
             filtro,
@@ -139,7 +145,7 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
     public async Task<bool> ExisteValorAsync(
         string campo,
         string valor,
-        Guid? excluirPublicId = null)
+        string? excluirId = null)
     {
         if (campo != "Nombre")
         {
@@ -152,22 +158,22 @@ public sealed class MongoMarcaRepository : ICrudRepository<Marca>
             marca => marca.Nombre,
             valor);
 
-        if (excluirPublicId.HasValue)
+        if (excluirId is not null)
         {
             filtro &= Builders<Marca>.Filter.Ne(
-                marca => marca.PublicId,
-                excluirPublicId.Value);
+                marca => marca.Id,
+                excluirId);
         }
 
         return await _context.Marcas.CountDocumentsAsync(filtro) > 0;
     }
 
-    public async Task<bool> TieneRelacionesAsync(Guid publicId)
+    public async Task<bool> TieneRelacionesAsync(string id)
     {
         var filtro =
             Builders<Producto>.Filter.Eq(
-                producto => producto.Marca.PublicId,
-                publicId)
+                producto => producto.Marca.Id,
+                id.ToLowerInvariant())
             & Builders<Producto>.Filter.Eq(
                 producto => producto.Estado,
                 true);

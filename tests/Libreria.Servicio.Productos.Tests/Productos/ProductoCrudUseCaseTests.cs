@@ -26,8 +26,8 @@ public sealed class ProductoCrudUseCaseTests
             Stock = -1,
             PrecioVenta = -10,
             CostoAdquisicion = -5,
-            CategoriaPublicId = Guid.Empty,
-            MarcaPublicId = Guid.Empty
+            CategoriaId = string.Empty,
+            MarcaId = string.Empty
         };
 
         var resultado =
@@ -41,8 +41,8 @@ public sealed class ProductoCrudUseCaseTests
         Assert.Contains("PrecioVenta", resultado.Errores.Keys);
         Assert.Contains("CostoAdquisicion", resultado.Errores.Keys);
         Assert.Contains("FechaVencimiento", resultado.Errores.Keys);
-        Assert.Contains("CategoriaPublicId", resultado.Errores.Keys);
-        Assert.Contains("MarcaPublicId", resultado.Errores.Keys);
+        Assert.Contains("CategoriaId", resultado.Errores.Keys);
+        Assert.Contains("MarcaId", resultado.Errores.Keys);
     }
 
     [Fact]
@@ -64,8 +64,8 @@ public sealed class ProductoCrudUseCaseTests
 
         var input = CrearInput(
             "Producto duplicado",
-            categoria.PublicId,
-            marca.PublicId);
+            categoria.Id,
+            marca.Id);
 
         var resultado =
             await validator.ValidarAsync(input);
@@ -91,37 +91,37 @@ public sealed class ProductoCrudUseCaseTests
             new CrearProductoUseCase(
                 productos,
                 catalogos,
-                validator);
+                validator, new UsuarioActualFalso());
 
         var input = CrearInput(
             "Producto nuevo",
-            categoria.PublicId,
-            marca.PublicId);
+            categoria.Id,
+            marca.Id);
 
         var resultado =
             await useCase.EjecutarAsync(input);
 
         Assert.True(resultado.EsExito);
-        Assert.NotEqual(Guid.Empty, resultado.Valor);
+        Assert.NotEqual(string.Empty, resultado.Valor);
 
         var creado =
-            await productos.ObtenerPorPublicIdAsync(
+            await productos.ObtenerPorIdAsync(
                 resultado.Valor,
                 true);
 
         Assert.NotNull(creado);
 
         Assert.Equal(
-            categoria.PublicId,
-            creado.Categoria.PublicId);
+            categoria.Id,
+            creado.Categoria.Id);
 
         Assert.Equal(
             "Arte",
             creado.Categoria.Nombre);
 
         Assert.Equal(
-            marca.PublicId,
-            creado.Marca.PublicId);
+            marca.Id,
+            creado.Marca.Id);
 
         Assert.Equal(
             "Marca prueba",
@@ -152,12 +152,12 @@ public sealed class ProductoCrudUseCaseTests
             new ActualizarProductoUseCase(
                 productos,
                 catalogos,
-                validator);
+                validator, new UsuarioActualFalso());
 
         var input = CrearInput(
             "Producto actualizado",
-            categoria.PublicId,
-            marca.PublicId);
+            categoria.Id,
+            marca.Id);
 
         input.Stock = 25;
         input.PrecioVenta = 30m;
@@ -165,14 +165,14 @@ public sealed class ProductoCrudUseCaseTests
 
         var resultado =
             await useCase.EjecutarAsync(
-                producto.PublicId,
+                producto.Id,
                 input);
 
         Assert.True(resultado.EsExito);
 
         var actualizado =
-            await productos.ObtenerPorPublicIdAsync(
-                producto.PublicId,
+            await productos.ObtenerPorIdAsync(
+                producto.Id,
                 true);
 
         Assert.NotNull(actualizado);
@@ -188,6 +188,82 @@ public sealed class ProductoCrudUseCaseTests
             actualizado.CostoAdquisicionActual);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task Escrituras_sin_usuario_devuelven_error(
+        int? usuarioId)
+    {
+        var productos = new ProductoRepositoryFalso();
+
+        var catalogos = CrearCatalogosValidos(
+            out var categoria, out var marca);
+
+        var producto = CrearProducto(
+            "Producto original", categoria, marca);
+
+        productos.Agregar(producto);
+
+        var validator = new ProductoValidator(
+            productos, catalogos);
+
+        var usuario = new UsuarioActualFalso(usuarioId);
+
+        var crear = new CrearProductoUseCase(
+            productos, catalogos, validator, usuario);
+
+        var actualizar = new ActualizarProductoUseCase(
+            productos, catalogos, validator, usuario);
+
+        var cambiarEstado = new CambiarEstadoProductoUseCase(
+            productos, usuario);
+
+        var input = CrearInput(
+            "Producto nuevo", categoria.Id, marca.Id);
+
+        var creacion = await crear.EjecutarAsync(input);
+        var edicion = await actualizar.EjecutarAsync(producto.Id, input);
+        var baja = await cambiarEstado.EjecutarAsync(producto.Id, false);
+
+        foreach (var resultado in new Result[] { creacion, edicion, baja })
+        {
+            Assert.True(resultado.IsError);
+            Assert.Equal(TipoError.Validacion, resultado.Tipo);
+            Assert.Contains("UsuarioId", resultado.Errores.Keys);
+        }
+
+        var existentes = await productos.ObtenerActivasAsync();
+
+        Assert.Single(existentes);
+        Assert.Equal("Producto original", producto.Nombre);
+        Assert.True(producto.Estado);
+    }
+
+    [Fact]
+    public async Task Normaliza_nombre_antes_de_validar_duplicados()
+    {
+        var productos = new ProductoRepositoryFalso();
+
+        var catalogos = CrearCatalogosValidos(
+            out var categoria, out var marca);
+
+        productos.Agregar(
+            CrearProducto("Cuaderno Espiral", categoria, marca));
+
+        var validator = new ProductoValidator(
+            productos, catalogos);
+
+        var input = CrearInput(
+            "  Cuaderno   Espiral  ", categoria.Id, marca.Id);
+
+        var resultado = await validator.ValidarAsync(input);
+
+        Assert.True(resultado.IsError);
+        Assert.Contains("Nombre", resultado.Errores.Keys);
+        Assert.Equal("Cuaderno Espiral", input.Nombre);
+    }
+
     private static CatalogoProductoRepositoryFalso
         CrearCatalogosValidos(
             out Categoria categoria,
@@ -198,7 +274,7 @@ public sealed class ProductoCrudUseCaseTests
 
         categoria = new Categoria
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Codigo = "CAT-TEST",
             Nombre = "Arte",
             Ubicacion = "Vitrina",
@@ -207,7 +283,7 @@ public sealed class ProductoCrudUseCaseTests
 
         marca = new Marca
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Nombre = "Marca prueba",
             PaisOrigen = "Bolivia",
             Estado = true
@@ -221,8 +297,8 @@ public sealed class ProductoCrudUseCaseTests
 
     private static ProductoInput CrearInput(
         string nombre,
-        Guid categoriaPublicId,
-        Guid marcaPublicId)
+        string categoriaId,
+        string marcaId)
     {
         return new ProductoInput
         {
@@ -233,8 +309,8 @@ public sealed class ProductoCrudUseCaseTests
             Stock = 10,
             PrecioVenta = 15m,
             CostoAdquisicion = 10m,
-            CategoriaPublicId = categoriaPublicId,
-            MarcaPublicId = marcaPublicId
+            CategoriaId = categoriaId,
+            MarcaId = marcaId
         };
     }
 
@@ -245,7 +321,7 @@ public sealed class ProductoCrudUseCaseTests
     {
         return new Producto
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Nombre = nombre,
             Stock = 10,
             PrecioVenta = 15m,
@@ -254,13 +330,13 @@ public sealed class ProductoCrudUseCaseTests
 
             Categoria = new ReferenciaCatalogo
             {
-                PublicId = categoria.PublicId,
+                Id = categoria.Id,
                 Nombre = categoria.Nombre
             },
 
             Marca = new ReferenciaCatalogo
             {
-                PublicId = marca.PublicId,
+                Id = marca.Id,
                 Nombre = marca.Nombre
             },
 

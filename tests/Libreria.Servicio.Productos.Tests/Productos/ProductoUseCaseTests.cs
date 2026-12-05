@@ -70,12 +70,12 @@ public sealed class ProductoUseCaseTests
             new ObtenerDetalleProductoUseCase(repository);
 
         var resultado =
-            await useCase.EjecutarAsync(producto.PublicId);
+            await useCase.EjecutarAsync(producto.Id);
 
         Assert.True(resultado.EsExito);
         Assert.Equal(
-            producto.PublicId,
-            resultado.Valor.PublicId);
+            producto.Id,
+            resultado.Valor.Id);
         Assert.Equal(
             "Material escolar",
             resultado.Valor.Categoria);
@@ -90,7 +90,7 @@ public sealed class ProductoUseCaseTests
             new ObtenerDetalleProductoUseCase(repository);
 
         var resultado =
-            await useCase.EjecutarAsync(Guid.NewGuid());
+            await useCase.EjecutarAsync(MongoDB.Bson.ObjectId.GenerateNewId().ToString());
 
         Assert.False(resultado.EsExito);
         Assert.Equal(TipoError.NoEncontrado, resultado.Tipo);
@@ -160,7 +160,7 @@ public sealed class ProductoUseCaseTests
     {
         return new Producto
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Nombre = nombre,
             Stock = 10,
             PrecioVenta = 15m,
@@ -168,12 +168,12 @@ public sealed class ProductoUseCaseTests
             Estado = estado,
             Categoria = new ReferenciaCatalogo
             {
-                PublicId = Guid.NewGuid(),
+                Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
                 Nombre = "Material escolar"
             },
             Marca = new ReferenciaCatalogo
             {
-                PublicId = Guid.NewGuid(),
+                Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
                 Nombre = "Faber-Castell"
             },
             FechaCreacion = DateTime.UtcNow

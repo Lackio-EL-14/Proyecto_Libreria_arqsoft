@@ -20,7 +20,7 @@ public sealed class CatalogosUseCaseTests
 
         repository.Agregar(new Categoria
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Codigo = "CAT-001",
             Nombre = "Arte",
             Ubicacion = "Bodega",
@@ -64,7 +64,7 @@ public sealed class CatalogosUseCaseTests
     {
         var categoria = new Categoria
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Codigo = "CAT-001",
             Nombre = "Arte",
             Ubicacion = "Bodega",
@@ -83,11 +83,11 @@ public sealed class CatalogosUseCaseTests
                 repository);
 
         var useCase =
-            new CambiarEstadoCategoriaUseCase(factory);
+            new CambiarEstadoCategoriaUseCase(factory, new UsuarioActualFalso());
 
         var resultado =
             await useCase.EjecutarAsync(
-                categoria.PublicId,
+                categoria.Id,
                 false);
 
         Assert.False(resultado.EsExito);
@@ -101,7 +101,7 @@ public sealed class CatalogosUseCaseTests
     {
         var categoria = new Categoria
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Codigo = "CAT-001",
             Nombre = "Arte",
             Ubicacion = "Bodega",
@@ -114,9 +114,9 @@ public sealed class CatalogosUseCaseTests
         var productos = new ProductoRepositoryFalso();
 
         var producto = CrearProducto(
-            categoriaPublicId: categoria.PublicId,
+            categoriaId: categoria.Id,
             categoriaNombre: "Arte",
-            marcaPublicId: Guid.NewGuid(),
+            marcaId: MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             marcaNombre: "Marca");
 
         productos.Agregar(producto);
@@ -132,11 +132,11 @@ public sealed class CatalogosUseCaseTests
             new ActualizarCategoriaUseCase(
                 factory,
                 validator,
-                productos);
+                productos, new UsuarioActualFalso());
 
         var resultado =
             await useCase.EjecutarAsync(
-                categoria.PublicId,
+                categoria.Id,
                 new CategoriaInput
                 {
                     Codigo = categoria.Codigo,
@@ -148,8 +148,8 @@ public sealed class CatalogosUseCaseTests
         Assert.True(resultado.EsExito);
 
         var persistido =
-            await productos.ObtenerPorPublicIdAsync(
-                producto.PublicId,
+            await productos.ObtenerPorIdAsync(
+                producto.Id,
                 true);
 
         Assert.NotNull(persistido);
@@ -165,7 +165,7 @@ public sealed class CatalogosUseCaseTests
 
         repository.Agregar(new Marca
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Nombre = "Marca prueba",
             PaisOrigen = "Bolivia",
             Estado = true
@@ -208,7 +208,7 @@ public sealed class CatalogosUseCaseTests
     {
         var marca = new Marca
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Nombre = "Marca prueba",
             PaisOrigen = "Bolivia",
             Estado = true
@@ -226,11 +226,11 @@ public sealed class CatalogosUseCaseTests
                 repository);
 
         var useCase =
-            new CambiarEstadoMarcaUseCase(factory);
+            new CambiarEstadoMarcaUseCase(factory, new UsuarioActualFalso());
 
         var resultado =
             await useCase.EjecutarAsync(
-                marca.PublicId,
+                marca.Id,
                 false);
 
         Assert.False(resultado.EsExito);
@@ -244,7 +244,7 @@ public sealed class CatalogosUseCaseTests
     {
         var marca = new Marca
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Nombre = "Marca prueba",
             PaisOrigen = "Bolivia",
             Estado = true
@@ -256,9 +256,9 @@ public sealed class CatalogosUseCaseTests
         var productos = new ProductoRepositoryFalso();
 
         var producto = CrearProducto(
-            categoriaPublicId: Guid.NewGuid(),
+            categoriaId: MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             categoriaNombre: "Categoría",
-            marcaPublicId: marca.PublicId,
+            marcaId: marca.Id,
             marcaNombre: "Marca prueba");
 
         productos.Agregar(producto);
@@ -274,11 +274,11 @@ public sealed class CatalogosUseCaseTests
             new ActualizarMarcaUseCase(
                 factory,
                 validator,
-                productos);
+                productos, new UsuarioActualFalso());
 
         var resultado =
             await useCase.EjecutarAsync(
-                marca.PublicId,
+                marca.Id,
                 new MarcaInput
                 {
                     Nombre = "Marca actualizada",
@@ -290,8 +290,8 @@ public sealed class CatalogosUseCaseTests
         Assert.True(resultado.EsExito);
 
         var persistido =
-            await productos.ObtenerPorPublicIdAsync(
-                producto.PublicId,
+            await productos.ObtenerPorIdAsync(
+                producto.Id,
                 true);
 
         Assert.NotNull(persistido);
@@ -301,14 +301,14 @@ public sealed class CatalogosUseCaseTests
     }
 
     private static Producto CrearProducto(
-        Guid categoriaPublicId,
+        string categoriaId,
         string categoriaNombre,
-        Guid marcaPublicId,
+        string marcaId,
         string marcaNombre)
     {
         return new Producto
         {
-            PublicId = Guid.NewGuid(),
+            Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString(),
             Nombre = "Producto prueba",
             Stock = 10,
             PrecioVenta = 15m,
@@ -316,12 +316,12 @@ public sealed class CatalogosUseCaseTests
             Estado = true,
             Categoria = new ReferenciaCatalogo
             {
-                PublicId = categoriaPublicId,
+                Id = categoriaId,
                 Nombre = categoriaNombre
             },
             Marca = new ReferenciaCatalogo
             {
-                PublicId = marcaPublicId,
+                Id = marcaId,
                 Nombre = marcaNombre
             },
             FechaCreacion = DateTime.UtcNow
@@ -375,20 +375,20 @@ public sealed class CatalogosUseCaseTests
                 consulta.ToList());
         }
 
-        public Task<Categoria?> ObtenerPorPublicIdAsync(
-            Guid publicId,
+        public Task<Categoria?> ObtenerPorIdAsync(
+            string id,
             bool estadoEsperado)
         {
             return Task.FromResult(
                 _categorias.FirstOrDefault(item =>
-                    item.PublicId == publicId
+                    item.Id == id
                     && item.Estado == estadoEsperado));
         }
 
         public Task CrearAsync(Categoria entidad)
         {
-            if (entidad.PublicId == Guid.Empty)
-                entidad.PublicId = Guid.NewGuid();
+            if (string.IsNullOrEmpty(entidad.Id))
+                entidad.Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString();
 
             entidad.Codigo =
                 string.IsNullOrWhiteSpace(entidad.Codigo)
@@ -407,17 +407,17 @@ public sealed class CatalogosUseCaseTests
         {
             return Task.FromResult(
                 _categorias.Any(item =>
-                    item.PublicId == entidad.PublicId
+                    item.Id == entidad.Id
                     && item.Estado));
         }
 
         public Task<bool> CambiarEstadoAsync(
-            Guid publicId,
+            string id,
             bool nuevoEstado)
         {
             var categoria =
                 _categorias.FirstOrDefault(item =>
-                    item.PublicId == publicId
+                    item.Id == id
                     && item.Estado != nuevoEstado);
 
             if (categoria is null)
@@ -431,11 +431,11 @@ public sealed class CatalogosUseCaseTests
         public Task<bool> ExisteValorAsync(
             string campo,
             string valor,
-            Guid? excluirPublicId = null)
+            string? excluirId = null)
         {
             var existe = _categorias.Any(item =>
-                (!excluirPublicId.HasValue
-                    || item.PublicId != excluirPublicId.Value)
+                (excluirId is null
+                    || item.Id != excluirId)
                 && campo == "Nombre"
                 && string.Equals(
                     item.Nombre,
@@ -446,7 +446,7 @@ public sealed class CatalogosUseCaseTests
         }
 
         public Task<bool> TieneRelacionesAsync(
-            Guid publicId)
+            string id)
         {
             return Task.FromResult(TieneRelaciones);
         }
@@ -480,20 +480,20 @@ public sealed class CatalogosUseCaseTests
                 consulta.ToList());
         }
 
-        public Task<Marca?> ObtenerPorPublicIdAsync(
-            Guid publicId,
+        public Task<Marca?> ObtenerPorIdAsync(
+            string id,
             bool estadoEsperado)
         {
             return Task.FromResult(
                 _marcas.FirstOrDefault(item =>
-                    item.PublicId == publicId
+                    item.Id == id
                     && item.Estado == estadoEsperado));
         }
 
         public Task CrearAsync(Marca entidad)
         {
-            if (entidad.PublicId == Guid.Empty)
-                entidad.PublicId = Guid.NewGuid();
+            if (string.IsNullOrEmpty(entidad.Id))
+                entidad.Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString();
 
             entidad.Estado = true;
 
@@ -507,17 +507,17 @@ public sealed class CatalogosUseCaseTests
         {
             return Task.FromResult(
                 _marcas.Any(item =>
-                    item.PublicId == entidad.PublicId
+                    item.Id == entidad.Id
                     && item.Estado));
         }
 
         public Task<bool> CambiarEstadoAsync(
-            Guid publicId,
+            string id,
             bool nuevoEstado)
         {
             var marca =
                 _marcas.FirstOrDefault(item =>
-                    item.PublicId == publicId
+                    item.Id == id
                     && item.Estado != nuevoEstado);
 
             if (marca is null)
@@ -531,11 +531,11 @@ public sealed class CatalogosUseCaseTests
         public Task<bool> ExisteValorAsync(
             string campo,
             string valor,
-            Guid? excluirPublicId = null)
+            string? excluirId = null)
         {
             var existe = _marcas.Any(item =>
-                (!excluirPublicId.HasValue
-                    || item.PublicId != excluirPublicId.Value)
+                (excluirId is null
+                    || item.Id != excluirId)
                 && campo == "Nombre"
                 && string.Equals(
                     item.Nombre,
@@ -546,7 +546,7 @@ public sealed class CatalogosUseCaseTests
         }
 
         public Task<bool> TieneRelacionesAsync(
-            Guid publicId)
+            string id)
         {
             return Task.FromResult(TieneRelaciones);
         }

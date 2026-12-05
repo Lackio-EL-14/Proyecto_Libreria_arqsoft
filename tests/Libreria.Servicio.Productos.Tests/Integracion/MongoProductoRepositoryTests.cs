@@ -8,17 +8,17 @@ namespace Libreria.Servicio.Productos.Tests.Integracion;
 
 public sealed class MongoProductoRepositoryTests
 {
-    private static readonly Guid ProductoSemilla =
-        Guid.Parse("d0000000-0000-0000-0000-000000000001");
+    private const string ProductoSemilla =
+        "6750d0000000000000000001";
 
-    private static readonly Guid CategoriaSemilla =
-        Guid.Parse("ca000000-0000-0000-0000-000000000001");
+    private const string CategoriaSemilla =
+        "6750ca000000000000000001";
 
-    private static readonly Guid MarcaSemilla =
-        Guid.Parse("b0000000-0000-0000-0000-000000000001");
+    private const string MarcaSemilla =
+        "6750b0000000000000000001";
 
     [MongoFact]
-    public async Task Producto_semilla_se_deserializa_con_guid_y_embebidos()
+    public async Task Producto_semilla_se_deserializa_con_objectid_y_embebidos()
     {
         MongoSerialization.Configurar();
 
@@ -40,7 +40,7 @@ public sealed class MongoProductoRepositoryTests
             new UsuarioFijo());
 
         var producto =
-            await repository.ObtenerPorPublicIdAsync(
+            await repository.ObtenerPorIdAsync(
                 ProductoSemilla,
                 true);
 
@@ -50,13 +50,17 @@ public sealed class MongoProductoRepositoryTests
             "Cuaderno Espiral 100 hojas",
             producto.Nombre);
 
+        Assert.Equal(ProductoSemilla, producto.Id);
+        Assert.Equal(1, producto.UsuarioCreacionId);
+        Assert.Null(producto.UsuarioModificacionId);
+
         Assert.Equal(150, producto.Stock);
         Assert.Equal(15m, producto.PrecioVenta);
         Assert.Equal(10m, producto.CostoAdquisicionActual);
 
         Assert.Equal(
             CategoriaSemilla,
-            producto.Categoria.PublicId);
+            producto.Categoria.Id);
 
         Assert.Equal(
             "Material escolar",
@@ -64,7 +68,7 @@ public sealed class MongoProductoRepositoryTests
 
         Assert.Equal(
             MarcaSemilla,
-            producto.Marca.PublicId);
+            producto.Marca.Id);
 
         Assert.Equal(
             "Faber-Castell",
@@ -84,9 +88,7 @@ public sealed class MongoProductoRepositoryTests
 
     private sealed class UsuarioFijo : IUsuarioActual
     {
-        public Guid? UsuarioId =>
-            Guid.Parse(
-                "a0000000-0000-0000-0000-000000000001");
+        public int? UsuarioId => 1;
 
         public string? NombreUsuario => "admin";
 
@@ -128,13 +130,13 @@ public sealed class MongoProductoRepositoryTests
 
             Categoria = new ReferenciaCatalogo
             {
-                PublicId = CategoriaSemilla,
+                Id = CategoriaSemilla,
                 Nombre = "Material escolar"
             },
 
             Marca = new ReferenciaCatalogo
             {
-                PublicId = MarcaSemilla,
+                Id = MarcaSemilla,
                 Nombre = "Faber-Castell"
             }
         };
@@ -144,8 +146,8 @@ public sealed class MongoProductoRepositoryTests
             await repository.CrearAsync(producto);
 
             var creado =
-                await repository.ObtenerPorPublicIdAsync(
-                    producto.PublicId,
+                await repository.ObtenerPorIdAsync(
+                    producto.Id,
                     true);
 
             Assert.NotNull(creado);
@@ -155,6 +157,9 @@ public sealed class MongoProductoRepositoryTests
 
             Assert.Equal(11m, inicial.CostoAdquisicion);
             Assert.Equal("Registro inicial", inicial.Motivo);
+            Assert.Equal(1, inicial.UsuarioCreacionId);
+            Assert.Equal(1, creado.UsuarioCreacionId);
+            Assert.Null(creado.UsuarioModificacionId);
 
             creado.CostoAdquisicionActual = 13.50m;
 
@@ -164,11 +169,14 @@ public sealed class MongoProductoRepositoryTests
             Assert.True(actualizado);
 
             var persistido =
-                await repository.ObtenerPorPublicIdAsync(
-                    producto.PublicId,
+                await repository.ObtenerPorIdAsync(
+                    producto.Id,
                     true);
 
             Assert.NotNull(persistido);
+            Assert.Equal(1, persistido.UsuarioCreacionId);
+            Assert.Equal(1, persistido.UsuarioModificacionId);
+            Assert.NotNull(persistido.FechaModificacion);
             Assert.Equal(
                 13.50m,
                 persistido.CostoAdquisicionActual);
@@ -197,8 +205,8 @@ public sealed class MongoProductoRepositoryTests
 
             await coleccion.DeleteOneAsync(
                 productoMongo =>
-                    productoMongo.PublicId
-                        == producto.PublicId);
+                    productoMongo.Id
+                        == producto.Id);
         }
     }
 }

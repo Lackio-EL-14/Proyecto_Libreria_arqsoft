@@ -24,12 +24,12 @@ public sealed class ObtenerFormularioProductoUseCase
         return new ProductoFormulario(
             categorias
                 .Select(item => new CategoriaProductoOption(
-                    item.PublicId,
+                    item.Id,
                     item.Nombre))
                 .ToList(),
             marcas
                 .Select(item => new MarcaProductoOption(
-                    item.PublicId,
+                    item.Id,
                     item.Nombre))
                 .ToList());
     }
