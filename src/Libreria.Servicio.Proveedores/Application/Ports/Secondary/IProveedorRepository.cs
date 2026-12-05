@@ -7,7 +7,6 @@ public interface IProveedorRepository : ICrudRepository<Proveedor>
 {
     const string ColumnaNit = "Nit";
 
-    Task<Proveedor?> ObtenerPorPublicIdAsync(Guid publicId);
-
+    Task<Proveedor?> ObtenerPorIdAsync(int id);
     Task<IReadOnlyList<Proveedor>> ListarAsync(FiltroProveedores filtro);
 }

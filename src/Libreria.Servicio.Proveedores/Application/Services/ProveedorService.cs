@@ -7,18 +7,25 @@ using Libreria.Servicio.Proveedores.Domain;
 
 namespace Libreria.Servicio.Proveedores.Application.Services;
 
-/// <summary>Fachada de aplicación del agregado Proveedor; coordina validación y persistencia.</summary>
 public sealed class ProveedorService : IProveedorService
 {
-    private const string NoEncontrado = "El proveedor no existe.";
-    private const string Inactivo = "El proveedor está inactivo. Reactívelo antes de editarlo.";
+    public const string MensajeNoEncontrado = "El proveedor no existe.";
+    public const string MensajeInactivo = "El proveedor está inactivo. Reactívelo antes de editarlo.";
+    public const string MensajeIdInvalido = "El identificador del proveedor no es válido.";
+    public const string MensajeUsuarioNoIdentificado = "No se pudo identificar al usuario que realiza la operación.";
+
     private readonly IProveedorRepository _repositorio;
     private readonly ProveedorValidator _validador;
+    private readonly IUsuarioActual _usuarioActual;
 
-    public ProveedorService(ProveedorRepositoryFactory fabrica, ProveedorValidator validador)
+    public ProveedorService(
+        ProveedorRepositoryFactory fabrica,
+        ProveedorValidator validador,
+        IUsuarioActual usuarioActual)
     {
         _repositorio = fabrica.CrearRepositorio();
         _validador = validador;
+        _usuarioActual = usuarioActual;
     }
 
     public async Task<IReadOnlyList<ProveedorDetalle>> ListarAsync(FiltroProveedores filtro)
@@ -27,62 +34,168 @@ public sealed class ProveedorService : IProveedorService
         return (await _repositorio.ListarAsync(filtro)).Select(ProveedorDetalle.Desde).ToList();
     }
 
-    public async Task<Result<ProveedorDetalle>> ObtenerAsync(Guid publicId)
+    public async Task<Result<ProveedorDetalle>> ObtenerAsync(int id)
     {
-        var proveedor = await _repositorio.ObtenerPorPublicIdAsync(publicId);
-        return proveedor is null
-            ? Result<ProveedorDetalle>.Fallo(Result.NoEncontrado(NoEncontrado))
-            : ProveedorDetalle.Desde(proveedor);
+        var idValidation = ValidateId(id);
+        if (!idValidation.EsExito)
+        {
+            return Result<ProveedorDetalle>.Fallo(idValidation);
+        }
+
+        return await LoadDetailAsync(id);
     }
 
     public async Task<Result<ProveedorDetalle>> RegistrarAsync(ProveedorInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        _validador.Normalizar(input);
-        var validacion = await _validador.ValidarAsync(input);
-        if (!validacion.EsExito) return Result<ProveedorDetalle>.Fallo(validacion);
 
-        var proveedor = CrearEntidad(input);
-        try { await _repositorio.CrearAsync(proveedor); }
-        catch (ValorDuplicadoException) { return NitDuplicado(); }
-        return await ObtenerAsync(proveedor.PublicId);
+        var userValidation = ValidateCurrentUser();
+        if (!userValidation.EsExito)
+        {
+            return Result<ProveedorDetalle>.Fallo(userValidation);
+        }
+
+        _validador.Normalizar(input);
+        var validation = await _validador.ValidarAsync(input);
+        if (!validation.EsExito)
+        {
+            return Result<ProveedorDetalle>.Fallo(validation);
+        }
+
+        return await CreateAndReloadAsync(input);
     }
 
-    public async Task<Result<ProveedorDetalle>> ActualizarAsync(Guid publicId, ProveedorInput input)
+    public async Task<Result<ProveedorDetalle>> ActualizarAsync(int id, ProveedorInput input)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var proveedor = await _repositorio.ObtenerPorPublicIdAsync(publicId);
-        if (proveedor is null) return Result<ProveedorDetalle>.Fallo(Result.NoEncontrado(NoEncontrado));
-        if (!proveedor.Estado) return Result<ProveedorDetalle>.Fallo(Result.Conflicto(string.Empty, Inactivo));
 
-        _validador.Normalizar(input);
-        var validacion = await _validador.ValidarAsync(input, publicId);
-        if (!validacion.EsExito) return Result<ProveedorDetalle>.Fallo(validacion);
-
-        Aplicar(proveedor, input);
-        try
+        var guard = ValidateWriteOperation(id);
+        if (!guard.EsExito)
         {
-            if (!await _repositorio.ActualizarAsync(proveedor))
-                return Result<ProveedorDetalle>.Fallo(Result.NoEncontrado(NoEncontrado));
+            return Result<ProveedorDetalle>.Fallo(guard);
         }
-        catch (ValorDuplicadoException) { return NitDuplicado(); }
 
-        return await ObtenerAsync(publicId);
+        return await LoadAndApplyUpdateAsync(id, input);
     }
 
-    public async Task<Result> CambiarEstadoAsync(Guid publicId, bool activo) =>
-        await _repositorio.CambiarEstadoAsync(publicId, activo)
-            ? Result.Exito()
-            : Result.NoEncontrado(NoEncontrado);
-
-    private static Proveedor CrearEntidad(ProveedorInput input)
+    public async Task<Result> CambiarEstadoAsync(int id, bool activo)
     {
-        var proveedor = new Proveedor { PublicId = Guid.NewGuid(), Estado = true };
-        Aplicar(proveedor, input);
+        var guard = ValidateWriteOperation(id);
+        if (!guard.EsExito)
+        {
+            return guard;
+        }
+
+        var changed = await _repositorio.CambiarEstadoAsync(id, activo);
+        return changed
+            ? Result.Exito()
+            : Result.NoEncontrado(MensajeNoEncontrado);
+    }
+
+    private Result ValidateWriteOperation(int id)
+    {
+        var idValidation = ValidateId(id);
+        if (!idValidation.EsExito)
+        {
+            return idValidation;
+        }
+
+        return ValidateCurrentUser();
+    }
+
+    private static Result ValidateId(int id) =>
+        id > 0
+            ? Result.Exito()
+            : Result.Validacion(nameof(id), MensajeIdInvalido);
+
+    private Result ValidateCurrentUser() =>
+        IsValidUserId(_usuarioActual.UsuarioId)
+            ? Result.Exito()
+            : Result.Validacion(nameof(IUsuarioActual.UsuarioId), MensajeUsuarioNoIdentificado);
+
+    private static bool IsValidUserId(int? usuarioId) =>
+        usuarioId is int id && id > 0;
+
+    private async Task<Result<ProveedorDetalle>> LoadDetailAsync(int id)
+    {
+        var proveedor = await _repositorio.ObtenerPorIdAsync(id);
+        return proveedor is null
+            ? Result<ProveedorDetalle>.Fallo(Result.NoEncontrado(MensajeNoEncontrado))
+            : ProveedorDetalle.Desde(proveedor);
+    }
+
+    private async Task<Result<ProveedorDetalle>> CreateAndReloadAsync(ProveedorInput input)
+    {
+        var proveedor = CreateEntity(input);
+        try
+        {
+            await _repositorio.CrearAsync(proveedor);
+            return await LoadDetailAsync(proveedor.ProveedorId);
+        }
+        catch (ValorDuplicadoException)
+        {
+            return DuplicateNit();
+        }
+    }
+
+    private async Task<Result<ProveedorDetalle>> LoadAndApplyUpdateAsync(int id, ProveedorInput input)
+    {
+        var activeProvider = await LoadActiveProviderAsync(id);
+        if (!activeProvider.EsExito)
+        {
+            return Result<ProveedorDetalle>.Fallo(activeProvider);
+        }
+
+        _validador.Normalizar(input);
+        var validation = await _validador.ValidarAsync(input, id);
+        if (!validation.EsExito)
+        {
+            return Result<ProveedorDetalle>.Fallo(validation);
+        }
+
+        return await SaveUpdatedProviderAsync(activeProvider.Valor!, input);
+    }
+
+    private async Task<Result<Proveedor>> LoadActiveProviderAsync(int id)
+    {
+        var proveedor = await _repositorio.ObtenerPorIdAsync(id);
+        if (proveedor is null)
+        {
+            return Result<Proveedor>.Fallo(Result.NoEncontrado(MensajeNoEncontrado));
+        }
+
+        if (!proveedor.Estado)
+        {
+            return Result<Proveedor>.Fallo(Result.Conflicto(string.Empty, MensajeInactivo));
+        }
+
         return proveedor;
     }
 
-    private static void Aplicar(Proveedor proveedor, ProveedorInput input)
+    private async Task<Result<ProveedorDetalle>> SaveUpdatedProviderAsync(Proveedor proveedor, ProveedorInput input)
+    {
+        ApplyInputToProvider(proveedor, input);
+        try
+        {
+            var updated = await _repositorio.ActualizarAsync(proveedor);
+            return updated
+                ? await LoadDetailAsync(proveedor.ProveedorId)
+                : Result<ProveedorDetalle>.Fallo(Result.NoEncontrado(MensajeNoEncontrado));
+        }
+        catch (ValorDuplicadoException)
+        {
+            return DuplicateNit();
+        }
+    }
+
+    private static Proveedor CreateEntity(ProveedorInput input)
+    {
+        var proveedor = new Proveedor { Estado = true };
+        ApplyInputToProvider(proveedor, input);
+        return proveedor;
+    }
+
+    private static void ApplyInputToProvider(Proveedor proveedor, ProveedorInput input)
     {
         proveedor.Nit = input.Nit;
         proveedor.RazonSocial = input.RazonSocial;
@@ -99,6 +212,7 @@ public sealed class ProveedorService : IProveedorService
         };
     }
 
-    private static Result<ProveedorDetalle> NitDuplicado() =>
-        Result<ProveedorDetalle>.Fallo(Result.Conflicto(ProveedorValidator.CampoNit, ProveedorValidator.MensajeNitDuplicado));
+    private static Result<ProveedorDetalle> DuplicateNit() =>
+        Result<ProveedorDetalle>.Fallo(
+            Result.Conflicto(ProveedorValidator.CampoNit, ProveedorValidator.MensajeNitDuplicado));
 }

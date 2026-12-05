@@ -6,22 +6,22 @@ using Libreria.Client.Tests.Clients;
 
 namespace Libreria.Client.Tests.Adapters;
 
-/// <summary>US-140: el adaptador de Proveedores arma las rutas del gateway y traduce sus respuestas.</summary>
 public sealed class ProveedoresApiAdapterTests
 {
-    private static readonly Guid PublicId = Guid.Parse("b0000000-0000-0000-0000-000000000003");
+    private const int ProveedorId = 3;
 
     private const string ProveedorJson = """
-        {"publicId":"b0000000-0000-0000-0000-000000000003","nit":"1023456019",
+        {"id":3,"nit":"1023456019",
          "razonSocial":"Distribuidora Andina S.R.L.","telefono":"22401234","correo":"ventas@andina.bo",
          "estado":true,"nombreContacto":"José Mamani","cargoContacto":"Gerente","telefonoContacto":null,
          "correoContacto":null,"fechaCreacion":"2026-11-17T09:00:00",
-         "usuarioCreacionId":"a0000000-0000-0000-0000-000000000001",
+         "usuarioCreacionId":1,
          "fechaModificacion":null,"usuarioModificacionId":null}
         """;
 
     private static (ProveedoresApiAdapter Adaptador, ManejadorHttpFalso Manejador) Crear(
-        HttpStatusCode estado, string cuerpo = "")
+        HttpStatusCode estado,
+        string cuerpo = "")
     {
         var manejador = new ManejadorHttpFalso(estado, cuerpo);
         return (new ProveedoresApiAdapter(ManejadorHttpFalso.CrearFabrica(manejador)), manejador);
@@ -40,7 +40,8 @@ public sealed class ProveedoresApiAdapterTests
             "http://localhost:5080/api/proveedores?busqueda=Andina&estado=false",
             manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
         var leido = Assert.Single(proveedores);
-        Assert.Equal(PublicId, leido.PublicId);
+        Assert.Equal(ProveedorId, leido.Id);
+        Assert.Equal(1, leido.UsuarioCreacionId);
         Assert.Equal("José Mamani", leido.NombreContacto);
     }
 
@@ -64,8 +65,8 @@ public sealed class ProveedoresApiAdapterTests
     {
         var (adaptador, manejador) = Crear(HttpStatusCode.NotFound);
 
-        Assert.Null(await adaptador.ObtenerProveedorAsync(PublicId));
-        Assert.Equal($"http://localhost:5080/api/proveedores/{PublicId}", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
+        Assert.Null(await adaptador.ObtenerProveedorAsync(ProveedorId));
+        Assert.Equal($"http://localhost:5080/api/proveedores/{ProveedorId}", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
     }
 
     [Fact]
@@ -73,7 +74,7 @@ public sealed class ProveedoresApiAdapterTests
     {
         var (adaptador, manejador) = Crear(HttpStatusCode.NotFound);
 
-        var resultado = await adaptador.CambiarEstadoProveedorAsync(PublicId, false);
+        var resultado = await adaptador.CambiarEstadoProveedorAsync(ProveedorId, false);
 
         Assert.True(resultado.NoEncontrado);
         Assert.Equal(HttpMethod.Patch, manejador.UltimaPeticion!.Method);

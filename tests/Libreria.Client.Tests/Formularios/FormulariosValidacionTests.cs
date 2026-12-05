@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.RegularExpressions;
+using Libreria.Client.Seguridad;
 using Libreria.Client.Tests.Infraestructura;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Libreria.Client.Tests.Formularios;
 
@@ -12,7 +14,7 @@ namespace Libreria.Client.Tests.Formularios;
 public sealed class FormulariosValidacionTests : IClassFixture<FrontFactory>
 {
     private const string ClienteId = "c0000000-0000-0000-0000-000000000002";
-    private const string ProveedorId = "f0000000-0000-0000-0000-000000000001";
+    private const string ProveedorId = "1";
 
     private readonly FrontFactory _front;
 
@@ -25,7 +27,7 @@ public sealed class FormulariosValidacionTests : IClassFixture<FrontFactory>
         _front.Gateway.Responder(HttpMethod.Get, $"/api/clientes/{ClienteId}", HttpStatusCode.OK,
             $$"""{"publicId":"{{ClienteId}}","ciNit":"4567890","razonSocial":"María Fernanda Quispe Choque","correo":null,"estado":true,"fechaCreacion":"2026-11-01T09:10:00","usuarioCreacionId":null,"fechaModificacion":null,"usuarioModificacionId":null}""");
         _front.Gateway.Responder(HttpMethod.Get, $"/api/proveedores/{ProveedorId}", HttpStatusCode.OK,
-            $$"""{"publicId":"{{ProveedorId}}","nit":"1020304050","razonSocial":"Distribuidora Escolar Andina","telefono":null,"correo":null,"estado":true,"nombreContacto":"Ana Pérez","cargoContacto":null,"telefonoContacto":"70000000","correoContacto":null,"fechaCreacion":"2026-11-01T09:00:00","usuarioCreacionId":null,"fechaModificacion":null,"usuarioModificacionId":null}""");
+            $$"""{"id":{{ProveedorId}},"nit":"1020304050","razonSocial":"Distribuidora Escolar Andina","telefono":null,"correo":null,"estado":true,"nombreContacto":"Ana Pérez","cargoContacto":null,"telefonoContacto":"70000000","correoContacto":null,"fechaCreacion":"2026-11-01T09:00:00","usuarioCreacionId":1,"fechaModificacion":null,"usuarioModificacionId":null}""");
     }
 
     public static TheoryData<string> Formularios =>
@@ -33,7 +35,7 @@ public sealed class FormulariosValidacionTests : IClassFixture<FrontFactory>
         "/Clientes/Create",
         "/Clientes/Edit/" + ClienteId,
         "/Proveedores/Create",
-        "/Proveedores/Edit/" + ProveedorId,
+        "/Proveedores/Edit/__PROVEEDOR__",
         "/Productos/Create",
         "/Usuarios/Create",
         "/Cuenta/CambiarContrasena"
@@ -43,7 +45,7 @@ public sealed class FormulariosValidacionTests : IClassFixture<FrontFactory>
     [MemberData(nameof(Formularios))]
     public async Task El_formulario_usa_validacion_propia_y_no_la_del_navegador(string url)
     {
-        var html = await _front.LeerPaginaAsync(url);
+        var html = await _front.LeerPaginaAsync(ResolveFormUrl(url));
         var formularios = Regex.Matches(html, "<form[^>]*>").Select(m => m.Value).ToList();
 
         Assert.NotEmpty(formularios);
@@ -160,4 +162,16 @@ public sealed class FormulariosValidacionTests : IClassFixture<FrontFactory>
 
     private Task<(HttpResponseMessage Respuesta, string Html)> EnviarVacioAsync(string url, params string[] campos) =>
         _front.EnviarFormularioAsync(_front.CrearCliente(), url, campos.ToDictionary(campo => campo, _ => string.Empty));
+
+    private string ResolveFormUrl(string url)
+    {
+        if (!url.Contains("__PROVEEDOR__", StringComparison.Ordinal))
+        {
+            return url;
+        }
+
+        using var scope = _front.Services.CreateScope();
+        var protector = scope.ServiceProvider.GetRequiredService<IUrlProtector>();
+        return url.Replace("__PROVEEDOR__", Uri.EscapeDataString(protector.Cifrar(ProveedorId)), StringComparison.Ordinal);
+    }
 }

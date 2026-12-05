@@ -1,5 +1,7 @@
+using System.Globalization;
 using Libreria.Client.Adapters.Proveedores;
 using Libreria.Client.DTOs.Proveedores;
+using Libreria.Client.Seguridad;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 
@@ -8,10 +10,12 @@ namespace Libreria.Client.Pages.Proveedores;
 public sealed class IndexModel : PageModel
 {
     private readonly IProveedoresApi _proveedores;
+    private readonly IUrlProtector _protector;
 
-    public IndexModel(IProveedoresApi proveedores)
+    public IndexModel(IProveedoresApi proveedores, IUrlProtector protector)
     {
         _proveedores = proveedores;
+        _protector = protector;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -32,6 +36,9 @@ public sealed class IndexModel : PageModel
         !string.IsNullOrWhiteSpace(Busqueda)
         || Estado != EstadoFiltroProveedores.Activos;
 
+    public string ProtegerId(int id) =>
+        _protector.Cifrar(id.ToString(CultureInfo.InvariantCulture));
+
     public async Task OnGetAsync()
     {
         Busqueda = Busqueda?.Trim();
@@ -39,11 +46,11 @@ public sealed class IndexModel : PageModel
             new FiltroProveedores(Busqueda, Estado, Orden, Descendente));
     }
 
-    public Task<IActionResult> OnPostDarDeBajaAsync(Guid publicId) =>
-        CambiarEstadoAsync(publicId, false, "Proveedor dado de baja correctamente.");
+    public Task<IActionResult> OnPostDarDeBajaAsync(string? id) =>
+        ChangeStatusFromProtectedIdAsync(id, false, "Proveedor dado de baja correctamente.");
 
-    public Task<IActionResult> OnPostReactivarAsync(Guid publicId) =>
-        CambiarEstadoAsync(publicId, true, "Proveedor reactivado correctamente.");
+    public Task<IActionResult> OnPostReactivarAsync(string? id) =>
+        ChangeStatusFromProtectedIdAsync(id, true, "Proveedor reactivado correctamente.");
 
     public Dictionary<string, string?> RutaOrden(OrdenProveedores columna) => new()
     {
@@ -59,12 +66,25 @@ public sealed class IndexModel : PageModel
     public string IndicadorOrden(OrdenProveedores columna) =>
         columna != Orden ? string.Empty : Descendente ? "▼" : "▲";
 
-    private async Task<IActionResult> CambiarEstadoAsync(
-        Guid publicId,
+    private async Task<IActionResult> ChangeStatusFromProtectedIdAsync(
+        string? protectedId,
         bool activo,
         string mensajeExito)
     {
-        var resultado = await _proveedores.CambiarEstadoProveedorAsync(publicId, activo);
+        if (TryDecryptId(protectedId) is not int providerId)
+        {
+            return BadRequest();
+        }
+
+        return await ChangeStatusAsync(providerId, activo, mensajeExito);
+    }
+
+    private async Task<IActionResult> ChangeStatusAsync(
+        int providerId,
+        bool activo,
+        string mensajeExito)
+    {
+        var resultado = await _proveedores.CambiarEstadoProveedorAsync(providerId, activo);
         if (resultado.Exitoso)
         {
             TempData["MensajeExito"] = mensajeExito;
@@ -77,4 +97,19 @@ public sealed class IndexModel : PageModel
 
         return RedirectToPage("./Index");
     }
+
+    private int? TryDecryptId(string? protectedId)
+    {
+        if (string.IsNullOrWhiteSpace(protectedId))
+        {
+            return null;
+        }
+
+        return ParsePositiveInt(_protector.Descifrar(protectedId));
+    }
+
+    private static int? ParsePositiveInt(string? decrypted) =>
+        int.TryParse(decrypted, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id
+            : null;
 }
