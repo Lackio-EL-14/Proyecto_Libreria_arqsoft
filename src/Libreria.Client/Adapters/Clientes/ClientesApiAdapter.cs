@@ -6,14 +6,15 @@ using static Libreria.Client.Clients.Common.ConsultaHttp;
 
 namespace Libreria.Client.Adapters.Clientes;
 
-/// <summary>
-/// Patrón Adapter (US-140): adapta el `HttpClient` «ApiGateway» a la interfaz destino
-/// <see cref="IClientesApi"/>. Arma la URL, envía el token (handler de US-125) y traduce JSON,
-/// `ProblemDetails` y códigos HTTP a DTOs del Front y a mensajes para la UI.
-/// </summary>
 public sealed class ClientesApiAdapter : ApiClientBase, IClientesApi
 {
     private const string Ruta = "api/clientes";
+
+    private static readonly Dictionary<EstadoFiltroClientes, string> StateQueryParams = new()
+    {
+        [EstadoFiltroClientes.Inactivos] = "estado=false",
+        [EstadoFiltroClientes.Todos] = "estado="
+    };
 
     public ClientesApiAdapter(IHttpClientFactory fabrica)
         : base(fabrica.CreateClient(ApiGateway.NombreCliente), "Clientes")
@@ -21,45 +22,48 @@ public sealed class ClientesApiAdapter : ApiClientBase, IClientesApi
     }
 
     public async Task<IReadOnlyList<ClienteDetalleDto>> ObtenerClientesAsync(
-        FiltroClientes filtro, CancellationToken ct = default)
+        FiltroClientes filtro,
+        CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filtro);
-        return await LeerAsync<List<ClienteDetalleDto>>(Ruta + ArmarConsulta(filtro), ct) ?? [];
+        return await LeerAsync<List<ClienteDetalleDto>>(Ruta + BuildQuery(filtro), ct) ?? [];
     }
 
-    public Task<ClienteDetalleDto?> ObtenerClienteAsync(Guid publicId, CancellationToken ct = default) =>
-        LeerOpcionalAsync<ClienteDetalleDto>($"{Ruta}/{publicId}", ct);
+    public Task<ClienteDetalleDto?> ObtenerClienteAsync(int id, CancellationToken ct = default) =>
+        LeerOpcionalAsync<ClienteDetalleDto>($"{Ruta}/{id}", ct);
 
     public Task<ResultadoApi> RegistrarClienteAsync(ClienteInput input, CancellationToken ct = default) =>
         EnviarPostAsync(Ruta, input, ct);
 
-    public Task<ResultadoApi> ActualizarClienteAsync(Guid publicId, ClienteInput input, CancellationToken ct = default) =>
-        EnviarPutAsync($"{Ruta}/{publicId}", input, ct);
+    public Task<ResultadoApi> ActualizarClienteAsync(int id, ClienteInput input, CancellationToken ct = default) =>
+        EnviarPutAsync($"{Ruta}/{id}", input, ct);
 
-    public Task<ResultadoApi> CambiarEstadoClienteAsync(Guid publicId, bool activo, CancellationToken ct = default) =>
-        EnviarPatchAsync($"{Ruta}/{publicId}/estado", new CambioEstadoClienteDto(activo), ct);
+    public Task<ResultadoApi> CambiarEstadoClienteAsync(int id, bool activo, CancellationToken ct = default) =>
+        EnviarPatchAsync($"{Ruta}/{id}/estado", new CambioEstadoClienteDto(activo), ct);
 
-    // "estado" no pasa por Armar: el MS entiende el parámetro vacío (estado=) como «todos»,
-    // y Armar omite los valores vacíos.
-    private static string ArmarConsulta(FiltroClientes filtro)
+    private static string BuildQuery(FiltroClientes filtro)
     {
-        var consulta = Armar(
+        var query = Armar(
             ("busqueda", filtro.Busqueda),
-            ("orden", filtro.Orden == OrdenClientes.RazonSocial ? null : filtro.Orden.ToString()),
-            ("descendente", filtro.Descendente ? Booleano(true) : null));
+            ("orden", FormatOrder(filtro.Orden)),
+            ("descendente", FormatDescending(filtro.Descendente)));
 
-        var estado = filtro.Estado switch
-        {
-            EstadoFiltroClientes.Inactivos => "estado=false",
-            EstadoFiltroClientes.Todos => "estado=",
-            _ => null
-        };
+        return AppendStateParam(query, StateQueryParams.GetValueOrDefault(filtro.Estado));
+    }
 
-        if (estado is null)
+    private static string? FormatOrder(OrdenClientes orden) =>
+        orden == OrdenClientes.RazonSocial ? null : orden.ToString();
+
+    private static string? FormatDescending(bool descendente) =>
+        descendente ? Booleano(true) : null;
+
+    private static string AppendStateParam(string query, string? stateParam)
+    {
+        if (stateParam is null)
         {
-            return consulta;
+            return query;
         }
 
-        return consulta.Length == 0 ? "?" + estado : consulta + "&" + estado;
+        return query.Length == 0 ? "?" + stateParam : query + "&" + stateParam;
     }
 }
