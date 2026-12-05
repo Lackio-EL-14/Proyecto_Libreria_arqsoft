@@ -1,3 +1,5 @@
+using Libreria.Servicio.Productos.Application.Mensajeria.Manejadores;
+using Libreria.Servicio.Productos.Application.Mensajeria;
 using Libreria.Servicio.Productos.Application.UseCases.Stock;
 using Libreria.Servicio.Productos.Application.Abstractions;
 using Libreria.Servicio.Productos.Infrastructure.Seguridad;
@@ -53,6 +55,10 @@ builder.Services.AddScoped<
 
 builder.Services.AddScoped<DescontarStockVentaUseCase>();
 builder.Services.AddScoped<RestaurarStockVentaUseCase>();
+
+// US-154: procesamiento transaccional de eventos de venta.
+builder.Services.AddScoped<ProcesarVentaRegistradaUseCase>();
+builder.Services.AddScoped<ProcesarVentaAnulacionUseCase>();
 
 builder.Services.AddScoped<
     ICatalogoProductoRepository,
@@ -138,14 +144,22 @@ builder.Services.AddSeguridadJwt(builder.Configuration, builder.Environment);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<UsuarioActualDesdeToken>();
 builder.Services.AddScoped<UsuarioActualDesdeMensaje>();
-builder.Services.AddScoped<IUsuarioActual>(sp =>
-    sp.GetRequiredService<ContextoMensaje>().HayMensaje
-        ? sp.GetRequiredService<UsuarioActualDesdeMensaje>()
-        : sp.GetRequiredService<UsuarioActualDesdeToken>());
+// US-154: seleccionar el origen al consultar la identidad,
+// porque el despachador se resuelve antes del contexto del mensaje.
+builder.Services.AddScoped<IUsuarioActual, UsuarioActualContextual>();
 
 // Saga (US-144): publicador, consumidor de productos.queue y despachador Strategy. Cada manejador
 // de evento se registra como IManejadorEvento (US-154).
 builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: "productos.queue");
+
+// US-154: estrategias concretas de la saga en Productos.
+builder.Services.AddScoped<
+    IManejadorEvento,
+    VentaRegistradaManejador>();
+
+builder.Services.AddScoped<
+    IManejadorEvento,
+    VentaAnulacionSolicitadaManejador>();
 
 // Unidad de trabajo (US-145): descontar o restaurar todas las líneas, movimientosStock y el evento del
 // Outbox en una sola transacción de Mongo (los repositorios usan SesionMongo.Sesion).

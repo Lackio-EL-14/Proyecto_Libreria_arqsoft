@@ -150,7 +150,7 @@ public sealed class StockMongoTests : IAsyncLifetime
         });
 
         var movimientoCuaderno = Assert.Single(
-            movimientos.Where(m => m.ProductoId == Cuaderno));
+            movimientos, m => m.ProductoId == Cuaderno);
 
         Assert.Equal(10, movimientoCuaderno.Cantidad);
 
@@ -456,10 +456,10 @@ public sealed class StockMongoTests : IAsyncLifetime
             IntentarVentaAsync(4),
             IntentarVentaAsync(5));
 
-        Assert.Single(resultados.Where(r => r.IsSuccess));
+        Assert.Single(resultados, r => r.IsSuccess);
 
         var rechazo = Assert.Single(
-            resultados.Where(r => r.IsError));
+            resultados, r => r.IsError);
 
         Assert.Contains(Cuaderno, rechazo.ProductosConProblema);
 
