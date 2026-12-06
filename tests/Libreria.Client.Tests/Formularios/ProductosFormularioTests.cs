@@ -11,12 +11,12 @@ namespace Libreria.Client.Tests.Formularios;
 /// </summary>
 public sealed class ProductosFormularioTests : IClassFixture<FrontFactory>
 {
-    private const string Categoria = "ca000000-0000-0000-0000-000000000001";
-    private const string Marca = "b0000000-0000-0000-0000-000000000001";
-    private const string ProductoId = "d0000000-0000-0000-0000-000000000001";
+    private const string Categoria = "6750ca000000000000000001";
+    private const string Marca = "6750b0000000000000000001";
+    private const string ProductoId = "6750d0000000000000000001";
 
     private static readonly string Catalogos =
-        $$"""{"categorias":[{"publicId":"{{Categoria}}","nombre":"Libros"}],"marcas":[{"publicId":"{{Marca}}","nombre":"Norma"}]}""";
+        $$"""{"categorias":[{"id":"{{Categoria}}","nombre":"Libros"}],"marcas":[{"id":"{{Marca}}","nombre":"Norma"}]}""";
 
     private readonly FrontFactory _front;
 
@@ -28,8 +28,8 @@ public sealed class ProductosFormularioTests : IClassFixture<FrontFactory>
         _front.Gateway.Responder(HttpMethod.Get, $"/api/productos/{ProductoId}/edicion", HttpStatusCode.OK,
             $$"""
             {"input":{"nombre":"Cuaderno","descripcionEspecifica":null,"esPerecedero":false,"fechaVencimiento":null,
-            "stock":10,"precioVenta":12.5,"costoAdquisicion":8.75,"categoriaPublicId":"{{Categoria}}","marcaPublicId":"{{Marca}}"},
-            "categorias":[{"publicId":"{{Categoria}}","nombre":"Libros"}],"marcas":[{"publicId":"{{Marca}}","nombre":"Norma"}]}
+            "stock":10,"precioVenta":12.5,"costoAdquisicion":8.75,"categoriaId":"{{Categoria}}","marcaId":"{{Marca}}"},
+            "categorias":[{"id":"{{Categoria}}","nombre":"Libros"}],"marcas":[{"id":"{{Marca}}","nombre":"Norma"}]}
             """);
     }
 
@@ -73,7 +73,7 @@ public sealed class ProductosFormularioTests : IClassFixture<FrontFactory>
         var (respuesta, html) = await _front.EnviarFormularioAsync(_front.CrearCliente(), "/Productos/Create",
             new Dictionary<string, string>
             {
-                ["Input.Nombre"] = "", ["Input.CategoriaPublicId"] = "", ["Input.MarcaPublicId"] = "",
+                ["Input.Nombre"] = "", ["Input.CategoriaId"] = "", ["Input.MarcaId"] = "",
                 ["Input.Stock"] = "", ["Input.PrecioVenta"] = "", ["Input.CostoAdquisicion"] = ""
             });
 
@@ -94,7 +94,7 @@ public sealed class ProductosFormularioTests : IClassFixture<FrontFactory>
         var (_, html) = await _front.EnviarFormularioAsync(_front.CrearCliente(), "/Productos/Create",
             new Dictionary<string, string>
             {
-                ["Input.Nombre"] = "Cuaderno", ["Input.CategoriaPublicId"] = Categoria, ["Input.MarcaPublicId"] = Marca,
+                ["Input.Nombre"] = "Cuaderno", ["Input.CategoriaId"] = Categoria, ["Input.MarcaId"] = Marca,
                 ["Input.Stock"] = "-1", ["Input.PrecioVenta"] = "-5", ["Input.CostoAdquisicion"] = "abc"
             });
 
@@ -116,8 +116,8 @@ public sealed class ProductosFormularioTests : IClassFixture<FrontFactory>
             var (respuesta, _) = await _front.EnviarFormularioAsync(_front.CrearCliente(), "/Productos/Create",
                 new Dictionary<string, string>
                 {
-                    ["Input.Nombre"] = $"Cuaderno {cultura}", ["Input.CategoriaPublicId"] = Categoria,
-                    ["Input.MarcaPublicId"] = Marca, ["Input.Stock"] = "3",
+                    ["Input.Nombre"] = $"Cuaderno {cultura}", ["Input.CategoriaId"] = Categoria,
+                    ["Input.MarcaId"] = Marca, ["Input.Stock"] = "3",
                     ["Input.PrecioVenta"] = "12.50", ["Input.CostoAdquisicion"] = "8.75"
                 });
 
@@ -127,7 +127,7 @@ public sealed class ProductosFormularioTests : IClassFixture<FrontFactory>
             Assert.Equal(12.50m, json.RootElement.GetProperty("precioVenta").GetDecimal());
             Assert.Equal(8.75m, json.RootElement.GetProperty("costoAdquisicion").GetDecimal());
             Assert.Equal(3, json.RootElement.GetProperty("stock").GetInt32());
-            Assert.Equal(Categoria, json.RootElement.GetProperty("categoriaPublicId").GetString());
+            Assert.Equal(Categoria, json.RootElement.GetProperty("categoriaId").GetString());
         }
         finally
         {

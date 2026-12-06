@@ -22,7 +22,7 @@ else
         </div>
         @if (Model.ProductoActivo)
         {
-            <a asp-page="/Productos/Details" asp-route-id="@Model.PublicId" class="btn btn--secondary">Volver al producto</a>
+            <a asp-page="/Productos/Details" asp-route-id="@Model.Id" class="btn btn--secondary">Volver al producto</a>
         }
         else
         {

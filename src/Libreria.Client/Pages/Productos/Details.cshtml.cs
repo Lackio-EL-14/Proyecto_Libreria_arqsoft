@@ -20,21 +20,26 @@ public class DetailsModel : PageModel
         _auditoriaService = auditoriaService;
     }
 
-    public Guid PublicId { get; private set; }
+    public string Id { get; private set; } = string.Empty;
 
     public ProductoDetalleDto Producto { get; private set; } = null!;
     public AuditoriaRegistroDto? Auditoria { get; private set; }
     public HistoricoProductoDto? Historico { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(Guid id)
+    public async Task<IActionResult> OnGetAsync(string id)
     {
+        if (string.IsNullOrWhiteSpace(id) || id.Length != 24 || !id.All(Uri.IsHexDigit))
+        {
+            return BadRequest("El identificador del producto no es válido.");
+        }
+
         var producto = await _productos.ObtenerProductoAsync(id);
         if (producto is null)
         {
             return NotFound();
         }
 
-        PublicId = id;
+        Id = id;
         Producto = producto;
         Auditoria = await _auditoriaService.ObtenerAsync(
             producto.UsuarioCreacionId,
@@ -61,13 +66,18 @@ public class DetailsModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostDarDeBajaAsync(Guid publicId)
+    public async Task<IActionResult> OnPostDarDeBajaAsync(string id)
     {
-        var resultado = await _productos.DarDeBajaProductoAsync(publicId);
+        if (string.IsNullOrWhiteSpace(id) || id.Length != 24 || !id.All(Uri.IsHexDigit))
+        {
+            return BadRequest("El identificador del producto no es válido.");
+        }
+
+        var resultado = await _productos.DarDeBajaProductoAsync(id);
         if (!resultado.Exitoso)
         {
             TempData["MensajeError"] = IndexModel.MensajeDeError(resultado, "No se pudo dar de baja el producto.");
-            return RedirectToPage("./Details", new { id = publicId });
+            return RedirectToPage("./Details", new { id });
         }
 
         TempData["MensajeExito"] = "Producto dado de baja correctamente.";

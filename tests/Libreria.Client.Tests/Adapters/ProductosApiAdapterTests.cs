@@ -1,5 +1,6 @@
 using Libreria.Client.Tests.Clients;
 using System.Net;
+using System.Text.Json;
 using Libreria.Client.Clients.Common;
 using Libreria.Client.Adapters.Productos;
 using Libreria.Client.DTOs.Productos;
@@ -11,7 +12,7 @@ namespace Libreria.Client.Tests.Adapters;
 /// </summary>
 public sealed class ProductosApiAdapterTests
 {
-    private static readonly Guid PublicId = Guid.Parse("11111111-2222-3333-4444-555555555555");
+    private const string Id = "6750d0000000000000000001";
 
     [Fact]
     public async Task La_busqueda_de_categorias_arma_la_consulta_y_lee_la_lista()
@@ -34,7 +35,7 @@ public sealed class ProductosApiAdapterTests
         var cliente = new ProductosApiAdapter(
             ManejadorHttpFalso.CrearFabrica(new ManejadorHttpFalso(HttpStatusCode.NotFound)));
 
-        Assert.Null(await cliente.ObtenerProductoAsync(PublicId));
+        Assert.Null(await cliente.ObtenerProductoAsync(Id));
     }
 
     [Fact]
@@ -67,7 +68,7 @@ public sealed class ProductosApiAdapterTests
             ManejadorHttpFalso.CrearFabrica(new ManejadorHttpFalso(estado)));
 
         var error = await Assert.ThrowsAsync<ServicioNoDisponibleException>(
-            () => cliente.ObtenerProductoAsync(PublicId));
+            () => cliente.ObtenerProductoAsync(Id));
 
         Assert.Equal("Productos", error.Servicio);
     }
@@ -86,11 +87,11 @@ public sealed class ProductosApiAdapterTests
         var manejador = new ManejadorHttpFalso(HttpStatusCode.NoContent);
         var cliente = new ProductosApiAdapter(ManejadorHttpFalso.CrearFabrica(manejador));
 
-        var resultado = await cliente.ReactivarProductoAsync(PublicId);
+        var resultado = await cliente.ReactivarProductoAsync(Id);
 
         Assert.True(resultado.Exitoso);
         Assert.Equal(HttpMethod.Patch, manejador.UltimaPeticion!.Method);
-        Assert.Equal($"/api/productos/{PublicId}/estado", manejador.UltimaPeticion.RequestUri!.AbsolutePath);
+        Assert.Equal($"/api/productos/{Id}/estado", manejador.UltimaPeticion.RequestUri!.AbsolutePath);
         Assert.Equal("?nuevoEstado=true", manejador.UltimaPeticion.RequestUri.Query);
     }
 
@@ -111,7 +112,7 @@ public sealed class ProductosApiAdapterTests
     {
         const string cuerpo = """
             {"title":"One or more validation errors occurred.","status":400,
-             "errors":{"Nombre":["El nombre es obligatorio."],"$.categoriaPublicId":["Seleccione una categoría."]}}
+             "errors":{"Nombre":["El nombre es obligatorio."],"$.categoriaId":["Seleccione una categoría."]}}
             """;
         var cliente = new ProductosApiAdapter(ManejadorHttpFalso.CrearFabrica(
             new ManejadorHttpFalso(HttpStatusCode.BadRequest, cuerpo)));
@@ -120,7 +121,7 @@ public sealed class ProductosApiAdapterTests
 
         Assert.False(resultado.Exitoso);
         Assert.Equal("El nombre es obligatorio.", resultado.Errores["Input.Nombre"]);
-        Assert.Equal("Seleccione una categoría.", resultado.Errores["Input.CategoriaPublicId"]);
+        Assert.Equal("Seleccione una categoría.", resultado.Errores["Input.CategoriaId"]);
     }
 
     [Fact]
@@ -141,7 +142,7 @@ public sealed class ProductosApiAdapterTests
         var cliente = new ProductosApiAdapter(
             ManejadorHttpFalso.CrearFabrica(new ManejadorHttpFalso(HttpStatusCode.NotFound)));
 
-        var resultado = await cliente.DarDeBajaProductoAsync(PublicId);
+        var resultado = await cliente.DarDeBajaProductoAsync(Id);
 
         Assert.True(resultado.NoEncontrado);
     }
@@ -151,7 +152,7 @@ public sealed class ProductosApiAdapterTests
     {
         var cliente = new ProductosApiAdapter(ManejadorHttpFalso.CrearFabrica(new ManejadorSinConexion()));
 
-        var resultado = await cliente.ActualizarProductoAsync(PublicId, new ProductoInput());
+        var resultado = await cliente.ActualizarProductoAsync(Id, new ProductoInput());
 
         Assert.False(resultado.Exitoso);
         Assert.Contains("servicio de Productos", resultado.Errores[string.Empty]);
@@ -170,13 +171,13 @@ public sealed class ProductosApiAdapterTests
     }
 
     [Fact]
-    public async Task Listado_productos_usa_publicIds_guid_en_los_filtros()
+    public async Task Listado_productos_usa_ids_mongo_en_los_filtros()
     {
-        var categoriaPublicId =
-            Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+        var categoriaId =
+            "aaaaaaaaaaaaaaaaaaaaaaaa";
 
-        var marcaPublicId =
-            Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+        var marcaId =
+            "bbbbbbbbbbbbbbbbbbbbbbbb";
 
         const string cuerpo = """
             {
@@ -198,8 +199,8 @@ public sealed class ProductosApiAdapterTests
         var resultado =
             await cliente.ObtenerProductosAsync(
                 "  cuaderno  ",
-                categoriaPublicId,
-                marcaPublicId);
+                categoriaId,
+                marcaId);
 
         Assert.Empty(resultado.Productos);
 
@@ -210,8 +211,8 @@ public sealed class ProductosApiAdapterTests
         Assert.Equal(
             "http://localhost:5080/api/productos"
             + "?busqueda=cuaderno"
-            + $"&categoriaPublicId={categoriaPublicId}"
-            + $"&marcaPublicId={marcaPublicId}",
+            + $"&categoriaId={categoriaId}"
+            + $"&marcaId={marcaId}",
             manejador.UltimaPeticion.RequestUri!.AbsoluteUri);
     }
 
@@ -266,7 +267,7 @@ public sealed class ProductosApiAdapterTests
                 ManejadorHttpFalso.CrearFabrica(manejador));
 
         var resultado =
-            await cliente.ReactivarProductoAsync(PublicId);
+            await cliente.ReactivarProductoAsync(Id);
 
         Assert.True(resultado.Exitoso);
 
@@ -275,11 +276,76 @@ public sealed class ProductosApiAdapterTests
             manejador.UltimaPeticion!.Method);
 
         Assert.Equal(
-            $"/api/productos/{PublicId}/estado",
+            $"/api/productos/{Id}/estado",
             manejador.UltimaPeticion.RequestUri!.AbsolutePath);
 
         Assert.Equal(
             "?nuevoEstado=true",
             manejador.UltimaPeticion.RequestUri.Query);
+    }
+
+    [Fact]
+    public async Task Registrar_producto_envia_ids_de_categoria_y_marca_como_texto()
+    {
+        var manejador = new ManejadorHttpFalso(HttpStatusCode.Created);
+        var cliente = new ProductosApiAdapter(ManejadorHttpFalso.CrearFabrica(manejador));
+        var input = new ProductoInput
+        {
+            Nombre = "Cuaderno",
+            CategoriaId = "6750ca000000000000000001",
+            MarcaId = "6750b0000000000000000001",
+            Stock = 10,
+            PrecioVenta = 15m,
+            CostoAdquisicion = 10m
+        };
+
+        var resultado = await cliente.RegistrarProductoAsync(input);
+
+        Assert.True(resultado.Exitoso);
+        Assert.Equal(HttpMethod.Post, manejador.UltimaPeticion!.Method);
+        Assert.Equal("/api/productos", manejador.UltimaPeticion.RequestUri!.AbsolutePath);
+        using var cuerpo = JsonDocument.Parse(manejador.UltimoCuerpo!);
+        Assert.Equal(input.CategoriaId, cuerpo.RootElement.GetProperty("categoriaId").GetString());
+        Assert.Equal(input.MarcaId, cuerpo.RootElement.GetProperty("marcaId").GetString());
+    }
+
+    [Fact]
+    public async Task Detalle_producto_lee_id_mongo_y_auditoria_entera()
+    {
+        const string cuerpo = """
+            {"id":"6750d0000000000000000001","nombre":"Cuaderno",
+             "categoriaId":"6750ca000000000000000001","categoria":"Material escolar",
+             "marcaId":"6750b0000000000000000001","marca":"Faber-Castell",
+             "descripcionEspecifica":null,"esPerecedero":false,"fechaVencimiento":null,
+             "stock":10,"precioVenta":15,"costoAdquisicionActual":10,
+             "usuarioCreacionId":1,"fechaCreacion":"2026-12-01T00:00:00Z",
+             "usuarioModificacionId":2,"fechaModificacion":"2026-12-02T00:00:00Z"}
+            """;
+        var manejador = new ManejadorHttpFalso(HttpStatusCode.OK, cuerpo);
+        var cliente = new ProductosApiAdapter(ManejadorHttpFalso.CrearFabrica(manejador));
+
+        var producto = await cliente.ObtenerProductoAsync(Id);
+
+        Assert.NotNull(producto);
+        Assert.Equal(Id, producto.Id);
+        Assert.Equal(1, producto.UsuarioCreacionId);
+        Assert.Equal(2, producto.UsuarioModificacionId);
+        Assert.Equal($"/api/productos/{Id}", manejador.UltimaPeticion!.RequestUri!.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task Historico_producto_consulta_por_id_mongo()
+    {
+        const string cuerpo = """
+            {"id":"6750d0000000000000000001","nombre":"Cuaderno","activo":true,"historial":[]}
+            """;
+        var manejador = new ManejadorHttpFalso(HttpStatusCode.OK, cuerpo);
+        var cliente = new ProductosApiAdapter(ManejadorHttpFalso.CrearFabrica(manejador));
+
+        var historico = await cliente.ObtenerHistoricoAsync(Id);
+
+        Assert.NotNull(historico);
+        Assert.Equal(Id, historico.Id);
+        Assert.Equal($"/api/historico/{Id}", manejador.UltimaPeticion!.RequestUri!.AbsolutePath);
     }
 }

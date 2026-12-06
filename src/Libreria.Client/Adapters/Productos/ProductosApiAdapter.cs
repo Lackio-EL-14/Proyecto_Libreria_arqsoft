@@ -26,8 +26,8 @@ public sealed class ProductosApiAdapter : ApiClientBase, IProductosApi
 
     public async Task<ProductoListadoDto> ObtenerProductosAsync(
         string? busqueda,
-        Guid? categoriaPublicId,
-        Guid? marcaPublicId,
+        string? categoriaId,
+        string? marcaId,
         bool? estado = null,
         string? orden = null,
         bool descendente = false,
@@ -36,8 +36,8 @@ public sealed class ProductosApiAdapter : ApiClientBase, IProductosApi
         // El MS Productos ordena el listado (orden=nombre|categoria|marca|…, descendente=true|false).
         var url = "api/productos" + Armar(
             ("busqueda", busqueda),
-            ("categoriaPublicId", categoriaPublicId?.ToString()),
-            ("marcaPublicId", marcaPublicId?.ToString()),
+            ("categoriaId", categoriaId),
+            ("marcaId", marcaId),
             ("estado", estado.HasValue ? Booleano(estado.Value) : null),
             ("orden", string.IsNullOrWhiteSpace(orden) ? null : orden),
             ("descendente", descendente ? "true" : null));
@@ -50,26 +50,26 @@ public sealed class ProductosApiAdapter : ApiClientBase, IProductosApi
         await LeerAsync<ProductoFormularioDto>("api/productos/formulario", ct)
             ?? new ProductoFormularioDto([], []);
 
-    public Task<ProductoDetalleDto?> ObtenerProductoAsync(Guid publicId, CancellationToken ct = default) =>
-        LeerOpcionalAsync<ProductoDetalleDto>($"api/productos/{publicId}", ct);
+    public Task<ProductoDetalleDto?> ObtenerProductoAsync(string id, CancellationToken ct = default) =>
+        LeerOpcionalAsync<ProductoDetalleDto>($"api/productos/{Uri.EscapeDataString(id)}", ct);
 
-    public Task<ProductoEdicionDto?> ObtenerProductoParaEdicionAsync(Guid publicId, CancellationToken ct = default) =>
-        LeerOpcionalAsync<ProductoEdicionDto>($"api/productos/{publicId}/edicion", ct);
+    public Task<ProductoEdicionDto?> ObtenerProductoParaEdicionAsync(string id, CancellationToken ct = default) =>
+        LeerOpcionalAsync<ProductoEdicionDto>($"api/productos/{Uri.EscapeDataString(id)}/edicion", ct);
 
     public Task<ResultadoApi> RegistrarProductoAsync(ProductoInput input, CancellationToken ct = default) =>
         EnviarPostAsync("api/productos", ProductoCuerpoDto.Desde(input), ct);
 
-    public Task<ResultadoApi> ActualizarProductoAsync(Guid publicId, ProductoInput input, CancellationToken ct = default) =>
-        EnviarPutAsync($"api/productos/{publicId}", ProductoCuerpoDto.Desde(input), ct);
+    public Task<ResultadoApi> ActualizarProductoAsync(string id, ProductoInput input, CancellationToken ct = default) =>
+        EnviarPutAsync($"api/productos/{Uri.EscapeDataString(id)}", ProductoCuerpoDto.Desde(input), ct);
 
-    public Task<ResultadoApi> DarDeBajaProductoAsync(Guid publicId, CancellationToken ct = default) =>
-        EnviarPatchAsync($"api/productos/{publicId}/baja", ct);
+    public Task<ResultadoApi> DarDeBajaProductoAsync(string id, CancellationToken ct = default) =>
+        EnviarPatchAsync($"api/productos/{Uri.EscapeDataString(id)}/baja", ct);
 
-    public Task<ResultadoApi> ReactivarProductoAsync(Guid publicId, CancellationToken ct = default) =>
+    public Task<ResultadoApi> ReactivarProductoAsync(string id, CancellationToken ct = default) =>
         EnviarPatchAsync(
-            $"api/productos/{publicId}/estado?nuevoEstado=true",
+            $"api/productos/{Uri.EscapeDataString(id)}/estado?nuevoEstado=true",
             ct);
 
-    public Task<HistoricoProductoDto?> ObtenerHistoricoAsync(Guid productoPublicId, CancellationToken ct = default) =>
-        LeerOpcionalAsync<HistoricoProductoDto>($"api/historico/{productoPublicId}", ct);
+    public Task<HistoricoProductoDto?> ObtenerHistoricoAsync(string productoId, CancellationToken ct = default) =>
+        LeerOpcionalAsync<HistoricoProductoDto>($"api/historico/{Uri.EscapeDataString(productoId)}", ct);
 }

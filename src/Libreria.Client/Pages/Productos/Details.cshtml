@@ -1,4 +1,4 @@
-@page "{id:guid}"
+@page "{id}"
 @model Libreria.Client.Pages.Productos.DetailsModel
 @using Libreria.Client.Pages.Shared.Models
 
@@ -12,7 +12,7 @@
         <p>Detalle del artículo en el inventario.</p>
     </div>
     <div class="page-header__acciones">
-        <a asp-page="Edit" asp-route-id="@Model.PublicId" class="btn btn--primary">Editar producto</a>
+        <a asp-page="Edit" asp-route-id="@Model.Id" class="btn btn--primary">Editar producto</a>
         <a asp-page="Index" class="btn btn--secondary">Volver a productos</a>
     </div>
 </div>
@@ -98,7 +98,7 @@
                 <p>Variaciones registradas del costo de adquisición.</p>
             </div>
             <a asp-page="/Historico/Index"
-               asp-route-publicId="@Model.PublicId"
+               asp-route-id="@Model.Id"
                class="btn btn--secondary">
                 Ver histórico completo
             </a>
@@ -181,14 +181,14 @@
     </section>
 
     <div class="acciones-barra">
-        <a asp-page="Edit" asp-route-id="@Model.PublicId" class="btn btn--primary">Editar producto</a>
+        <a asp-page="Edit" asp-route-id="@Model.Id" class="btn btn--primary">Editar producto</a>
         <a asp-page="Index" class="btn btn--secondary">Volver a productos</a>
         <button
             type="button"
             class="btn btn--peligro-suave acciones-barra__separado"
             data-confirm-trigger
             data-modal-target="producto-baja-modal"
-            data-entity-id="@Model.PublicId"
+            data-entity-id="@Model.Id"
             data-entity-name="@Model.Producto.Nombre">
             Dar de baja
         </button>
@@ -203,7 +203,7 @@
         Titulo = "Confirmar baja de producto",
         MensajePrincipal = "¿Está seguro de dar de baja el producto",
         Handler = "DarDeBaja",
-        CampoIdentificador = "publicId",
+        CampoIdentificador = "id",
         TextoBotonConfirmar = "Confirmar baja",
         TextoBotonCancelar = "Cancelar",
         MensajeAdvertencia = "El producto no aparecerá en el catálogo activo, pero su historial de costos y registros previos se conservarán."

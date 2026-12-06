@@ -15,7 +15,7 @@ public class EditModel : PageModel, IProductoFormulario
         _productos = productos;
     }
 
-    public Guid PublicId { get; private set; }
+    public string Id { get; private set; } = string.Empty;
 
     [BindProperty]
     public ProductoInput Input { get; set; } = new();
@@ -23,15 +23,20 @@ public class EditModel : PageModel, IProductoFormulario
     public IReadOnlyList<CategoriaOptionDto> Categorias { get; private set; } = [];
     public IReadOnlyList<MarcaOptionDto> Marcas { get; private set; } = [];
 
-    public async Task<IActionResult> OnGetAsync(Guid id)
+    public async Task<IActionResult> OnGetAsync(string id)
     {
+        if (string.IsNullOrWhiteSpace(id) || id.Length != 24 || !id.All(Uri.IsHexDigit))
+        {
+            return BadRequest("El identificador del producto no es válido.");
+        }
+
         var edicion = await _productos.ObtenerProductoParaEdicionAsync(id);
         if (edicion is null)
         {
             return NotFound();
         }
 
-        PublicId = id;
+        Id = id;
         Input = edicion.Input;
         Categorias = edicion.Categorias;
         Marcas = edicion.Marcas;
@@ -39,12 +44,17 @@ public class EditModel : PageModel, IProductoFormulario
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync(Guid id)
+    public async Task<IActionResult> OnPostAsync(string id)
     {
+        if (string.IsNullOrWhiteSpace(id) || id.Length != 24 || !id.All(Uri.IsHexDigit))
+        {
+            return BadRequest("El identificador del producto no es válido.");
+        }
+
         // Ver Create: los mensajes del formulario primero; después, el Result del MS.
         if (!ModelState.IsValid)
         {
-            PublicId = id;
+            Id = id;
             await CargarOpcionesAsync(id);
             return Page();
         }
@@ -58,7 +68,7 @@ public class EditModel : PageModel, IProductoFormulario
         if (!resultado.Exitoso)
         {
             AgregarErrores(resultado.Errores);
-            PublicId = id;
+            Id = id;
             await CargarOpcionesAsync(id);
             return Page();
         }
@@ -68,9 +78,9 @@ public class EditModel : PageModel, IProductoFormulario
         return RedirectToPage("Details", new { id });
     }
 
-    private async Task CargarOpcionesAsync(Guid publicId)
+    private async Task CargarOpcionesAsync(string id)
     {
-        var edicion = await _productos.ObtenerProductoParaEdicionAsync(publicId);
+        var edicion = await _productos.ObtenerProductoParaEdicionAsync(id);
         if (edicion is null)
         {
             return;
