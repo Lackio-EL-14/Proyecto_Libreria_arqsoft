@@ -4,7 +4,6 @@ using Libreria.Servicio.Proveedores.Domain;
 
 namespace Libreria.Servicio.Proveedores.Tests.Aplicacion;
 
-/// <summary>US-117: validaciones del proveedor devueltas como Result (sin excepciones).</summary>
 public sealed class ProveedorValidatorTests
 {
     private readonly RepositorioProveedoresEnMemoria _repositorio = new();
@@ -16,6 +15,7 @@ public sealed class ProveedorValidatorTests
         RazonSocial = "Distribuidora Andina S.R.L.",
         Correo = "ventas@andina.bo",
         NombreContacto = "José Mamani",
+        CargoContacto = "Ejecutivo comercial",
         TelefonoContacto = "70000000"
     };
 
@@ -52,7 +52,7 @@ public sealed class ProveedorValidatorTests
     [Fact]
     public async Task Nit_repetido_es_conflicto()
     {
-        _repositorio.Proveedores.Add(new Proveedor { PublicId = Guid.NewGuid(), Nit = "1023456019" });
+        _repositorio.Proveedores.Add(new Proveedor { ProveedorId = 1, Nit = "1023456019" });
 
         var resultado = await Validador.ValidarAsync(Valido());
 
@@ -63,24 +63,35 @@ public sealed class ProveedorValidatorTests
     [Fact]
     public async Task El_mismo_proveedor_puede_conservar_su_nit_al_editar()
     {
-        var publicId = Guid.NewGuid();
-        _repositorio.Proveedores.Add(new Proveedor { PublicId = publicId, Nit = "1023456019" });
+        _repositorio.Proveedores.Add(new Proveedor { ProveedorId = 1, Nit = "1023456019" });
 
-        Assert.True((await Validador.ValidarAsync(Valido(), publicId)).IsSuccess);
+        Assert.True((await Validador.ValidarAsync(Valido(), 1)).IsSuccess);
     }
 
     [Fact]
-    public void Normalizar_quita_espacios_sobrantes_y_conserva_nombres_compuestos()
+    public void Normalizar_collapses_spaces_tabs_and_nbsp_including_cargo_contacto()
     {
-        var input = Valido();
-        input.RazonSocial = "  Distribuidora   Andina  ";
-        input.NombreContacto = " Juan   José  Pérez ";
-        input.Telefono = "   ";
+        var input = new ProveedorInput
+        {
+            Nit = "  1023\t456  ",
+            RazonSocial = "  Distribuidora\t\u00A0  Andina  ",
+            Telefono = "   \t  ",
+            Correo = "  ventas@andina.bo  ",
+            NombreContacto = "  Juan   Pérez\t ",
+            CargoContacto = "  Jefe\t  de\u00A0  Ventas  ",
+            TelefonoContacto = "  700\t00000  ",
+            CorreoContacto = "  ana@andina.bo  "
+        };
 
         Validador.Normalizar(input);
 
+        Assert.Equal("1023 456", input.Nit);
         Assert.Equal("Distribuidora Andina", input.RazonSocial);
-        Assert.Equal("Juan José Pérez", input.NombreContacto);
         Assert.Null(input.Telefono);
+        Assert.Equal("ventas@andina.bo", input.Correo);
+        Assert.Equal("Juan Pérez", input.NombreContacto);
+        Assert.Equal("Jefe de Ventas", input.CargoContacto);
+        Assert.Equal("700 00000", input.TelefonoContacto);
+        Assert.Equal("ana@andina.bo", input.CorreoContacto);
     }
 }

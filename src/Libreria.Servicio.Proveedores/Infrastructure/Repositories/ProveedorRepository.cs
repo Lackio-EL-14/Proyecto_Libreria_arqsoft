@@ -2,18 +2,28 @@ using System.Data.Common;
 using Libreria.Servicio.Proveedores.Application.Models;
 using Libreria.Servicio.Proveedores.Application.Ports.Secondary;
 using Libreria.Servicio.Proveedores.Domain;
-using Microsoft.Data.SqlClient;
 using Libreria.Servicio.Proveedores.Infrastructure.Connection;
+using Microsoft.Data.SqlClient;
 
 namespace Libreria.Servicio.Proveedores.Infrastructure.Repositories;
 
-/// <summary>Adaptador SQL Server. El proveedor y su contacto se escriben en una sola transacción local.</summary>
 public sealed class ProveedorRepository : IProveedorRepository
 {
-    private const string Columnas = @"p.ProveedorId, p.PublicId, p.Nit, p.RazonSocial, p.Telefono, p.Correo,
+    private const string ProviderColumns = @"p.ProveedorId, p.Nit, p.RazonSocial, p.Telefono, p.Correo,
         p.Estado, p.FechaCreacion, p.UsuarioCreacionId, p.FechaModificacion, p.UsuarioModificacionId,
         c.ContactoProveedorId, c.Nombre AS ContactoNombre, c.Cargo AS ContactoCargo,
-        c.Telefono AS ContactoTelefono, c.Correo AS ContactoCorreo";
+        c.Telefono AS ContactoTelefono, c.Correo AS ContactoCorreo,
+        c.FechaCreacion AS ContactoFechaCreacion, c.UsuarioCreacionId AS ContactoUsuarioCreacionId,
+        c.FechaModificacion AS ContactoFechaModificacion, c.UsuarioModificacionId AS ContactoUsuarioModificacionId";
+
+    private static readonly Dictionary<OrdenProveedores, string> SortColumns = new()
+    {
+        [OrdenProveedores.Nit] = "p.Nit",
+        [OrdenProveedores.Correo] = "p.Correo",
+        [OrdenProveedores.FechaCreacion] = "p.FechaCreacion",
+        [OrdenProveedores.RazonSocial] = "p.RazonSocial"
+    };
+
     private readonly IDbConnectionFactory _conexiones;
     private readonly IUsuarioActual _usuario;
 
@@ -27,51 +37,40 @@ public sealed class ProveedorRepository : IProveedorRepository
     {
         await using var cn = _conexiones.CreateConnection();
         await using var cmd = cn.CreateCommand();
-        cmd.CommandText = $@"SELECT {Columnas}
+        cmd.CommandText = $@"SELECT {ProviderColumns}
             FROM dbo.Proveedor p
             LEFT JOIN dbo.ContactoProveedor c ON c.ProveedorId=p.ProveedorId AND c.EsPrincipal=1
             WHERE (@Estado IS NULL OR p.Estado=@Estado)
               AND (@Busqueda IS NULL OR p.Nit LIKE '%' + @Busqueda + '%' OR p.RazonSocial LIKE '%' + @Busqueda + '%'
                    OR p.Correo LIKE '%' + @Busqueda + '%' OR c.Nombre LIKE '%' + @Busqueda + '%')
-            ORDER BY {ColumnaOrden(filtro.Orden)} {(filtro.Descendente ? "DESC" : "ASC")}, p.ProveedorId";
-        Parametro(cmd, "@Estado", filtro.Estado.HasValue ? filtro.Estado.Value : DBNull.Value);
-        Parametro(cmd, "@Busqueda", string.IsNullOrWhiteSpace(filtro.Busqueda) ? DBNull.Value : filtro.Busqueda.Trim());
-        return await LeerAsync(cmd);
+            ORDER BY {ResolveSortColumn(filtro.Orden)} {ResolveSortDirection(filtro.Descendente)}, p.ProveedorId";
+        AddFilterParameters(cmd, filtro);
+        return await ReadProvidersAsync(cmd);
     }
 
-    public async Task<Proveedor?> ObtenerPorPublicIdAsync(Guid publicId)
+    public async Task<Proveedor?> ObtenerPorIdAsync(int id)
     {
         await using var cn = _conexiones.CreateConnection();
         await using var cmd = cn.CreateCommand();
-        cmd.CommandText = $@"SELECT {Columnas}
+        cmd.CommandText = $@"SELECT {ProviderColumns}
             FROM dbo.Proveedor p
             LEFT JOIN dbo.ContactoProveedor c ON c.ProveedorId=p.ProveedorId AND c.EsPrincipal=1
-            WHERE p.PublicId=@PublicId";
-        Parametro(cmd, "@PublicId", publicId);
-        return (await LeerAsync(cmd)).SingleOrDefault();
+            WHERE p.ProveedorId=@ProveedorId";
+        AddParameter(cmd, "@ProveedorId", id);
+        return (await ReadProvidersAsync(cmd)).SingleOrDefault();
     }
 
     public async Task CrearAsync(Proveedor proveedor)
     {
+        var usuarioId = RequireUserId();
         await using var cn = _conexiones.CreateConnection();
         await using var tx = await cn.BeginTransactionAsync();
         try
         {
-            await using var cmd = cn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = @"INSERT dbo.Proveedor
-                (PublicId,Nit,RazonSocial,Telefono,Correo,Estado,FechaCreacion,UsuarioCreacionId)
-                OUTPUT INSERTED.ProveedorId
-                VALUES(@PublicId,@Nit,@RazonSocial,@Telefono,@Correo,1,SYSUTCDATETIME(),@Usuario);
-                ";
-            DatosProveedor(cmd, proveedor);
-            Parametro(cmd, "@PublicId", proveedor.PublicId);
-            Parametro(cmd, "@Usuario", UsuarioId());
-            proveedor.ProveedorId = Convert.ToInt32(await cmd.ExecuteScalarAsync());
-            await GuardarContactoAsync(cn, tx, proveedor, UsuarioId());
+            await InsertProviderAndContactAsync(cn, tx, proveedor, usuarioId);
             await tx.CommitAsync();
         }
-        catch (SqlException ex) when (EsNitDuplicado(ex))
+        catch (SqlException ex) when (IsDuplicateNit(ex))
         {
             await tx.RollbackAsync();
             throw new ValorDuplicadoException(IProveedorRepository.ColumnaNit, ex);
@@ -85,28 +84,14 @@ public sealed class ProveedorRepository : IProveedorRepository
 
     public async Task<bool> ActualizarAsync(Proveedor proveedor)
     {
+        var usuarioId = RequireUserId();
         await using var cn = _conexiones.CreateConnection();
         await using var tx = await cn.BeginTransactionAsync();
         try
         {
-            await using var cmd = cn.CreateCommand();
-            cmd.Transaction = tx;
-            cmd.CommandText = @"UPDATE dbo.Proveedor SET Nit=@Nit,RazonSocial=@RazonSocial,Telefono=@Telefono,
-                Correo=@Correo,FechaModificacion=SYSUTCDATETIME(),UsuarioModificacionId=@Usuario
-                WHERE PublicId=@PublicId AND Estado=1";
-            DatosProveedor(cmd, proveedor);
-            Parametro(cmd, "@PublicId", proveedor.PublicId);
-            Parametro(cmd, "@Usuario", UsuarioId());
-            if (await cmd.ExecuteNonQueryAsync() == 0)
-            {
-                await tx.RollbackAsync();
-                return false;
-            }
-            await GuardarContactoAsync(cn, tx, proveedor, UsuarioId());
-            await tx.CommitAsync();
-            return true;
+            return await UpdateProviderAndContactAsync(cn, tx, proveedor, usuarioId);
         }
-        catch (SqlException ex) when (EsNitDuplicado(ex))
+        catch (SqlException ex) when (IsDuplicateNit(ex))
         {
             await tx.RollbackAsync();
             throw new ValorDuplicadoException(IProveedorRepository.ColumnaNit, ex);
@@ -118,33 +103,83 @@ public sealed class ProveedorRepository : IProveedorRepository
         }
     }
 
-    public async Task<bool> CambiarEstadoAsync(Guid publicId, bool nuevoEstado)
+    public async Task<bool> CambiarEstadoAsync(int id, bool nuevoEstado)
     {
+        var usuarioId = RequireUserId();
         await using var cn = _conexiones.CreateConnection();
         await using var cmd = cn.CreateCommand();
         cmd.CommandText = @"UPDATE dbo.Proveedor SET Estado=@Estado,FechaModificacion=SYSUTCDATETIME(),
-            UsuarioModificacionId=@Usuario WHERE PublicId=@PublicId";
-        Parametro(cmd, "@Estado", nuevoEstado);
-        Parametro(cmd, "@Usuario", UsuarioId());
-        Parametro(cmd, "@PublicId", publicId);
+            UsuarioModificacionId=@Usuario WHERE ProveedorId=@ProveedorId";
+        AddParameter(cmd, "@Estado", nuevoEstado);
+        AddParameter(cmd, "@Usuario", usuarioId);
+        AddParameter(cmd, "@ProveedorId", id);
         return await cmd.ExecuteNonQueryAsync() > 0;
     }
 
-    public async Task<bool> ExisteValorAsync(string columna, string valor, Guid? excluirPublicId = null)
+    public async Task<bool> ExisteValorAsync(string columna, string valor, int? excluirId = null)
     {
-        if (columna != IProveedorRepository.ColumnaNit) throw new ArgumentException("Columna no válida.", nameof(columna));
+        ValidateUniqueColumn(columna);
         await using var cn = _conexiones.CreateConnection();
         await using var cmd = cn.CreateCommand();
         cmd.CommandText = @"SELECT COUNT(1) FROM dbo.Proveedor
-            WHERE Nit=@Valor AND (@Excluir IS NULL OR PublicId<>@Excluir)";
-        Parametro(cmd, "@Valor", valor.Trim());
-        Parametro(cmd, "@Excluir", excluirPublicId.HasValue ? excluirPublicId.Value : DBNull.Value);
+            WHERE Nit=@Valor AND (@Excluir IS NULL OR ProveedorId<>@Excluir)";
+        AddParameter(cmd, "@Valor", Texto.Normalizar(valor));
+        AddParameter(cmd, "@Excluir", FormatNullableInt(excluirId));
         return Convert.ToInt32(await cmd.ExecuteScalarAsync()) > 0;
     }
 
-    private static async Task GuardarContactoAsync(DbConnection cn, DbTransaction tx, Proveedor proveedor, Guid usuarioId)
+    private static async Task InsertProviderAndContactAsync(
+        DbConnection cn,
+        DbTransaction tx,
+        Proveedor proveedor,
+        int usuarioId)
     {
-        var contacto = proveedor.ContactoPrincipal ?? throw new InvalidOperationException("Falta el contacto principal.");
+        await using var cmd = cn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = @"INSERT dbo.Proveedor
+            (Nit,RazonSocial,Telefono,Correo,Estado,FechaCreacion,UsuarioCreacionId)
+            OUTPUT INSERTED.ProveedorId
+            VALUES(@Nit,@RazonSocial,@Telefono,@Correo,1,SYSUTCDATETIME(),@Usuario);";
+        AddProviderDataParameters(cmd, proveedor);
+        AddParameter(cmd, "@Usuario", usuarioId);
+        proveedor.ProveedorId = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+        proveedor.UsuarioCreacionId = usuarioId;
+        await SaveContactAsync(cn, tx, proveedor, usuarioId);
+    }
+
+    private static async Task<bool> UpdateProviderAndContactAsync(
+        DbConnection cn,
+        DbTransaction tx,
+        Proveedor proveedor,
+        int usuarioId)
+    {
+        await using var cmd = cn.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = @"UPDATE dbo.Proveedor SET Nit=@Nit,RazonSocial=@RazonSocial,Telefono=@Telefono,
+            Correo=@Correo,FechaModificacion=SYSUTCDATETIME(),UsuarioModificacionId=@Usuario
+            WHERE ProveedorId=@ProveedorId AND Estado=1";
+        AddProviderDataParameters(cmd, proveedor);
+        AddParameter(cmd, "@ProveedorId", proveedor.ProveedorId);
+        AddParameter(cmd, "@Usuario", usuarioId);
+        if (await cmd.ExecuteNonQueryAsync() == 0)
+        {
+            await tx.RollbackAsync();
+            return false;
+        }
+
+        await SaveContactAsync(cn, tx, proveedor, usuarioId);
+        await tx.CommitAsync();
+        return true;
+    }
+
+    private static async Task SaveContactAsync(
+        DbConnection cn,
+        DbTransaction tx,
+        Proveedor proveedor,
+        int usuarioId)
+    {
+        var contacto = proveedor.ContactoPrincipal
+            ?? throw new InvalidOperationException("Falta el contacto principal.");
         await using var cmd = cn.CreateCommand();
         cmd.Transaction = tx;
         cmd.CommandText = @"IF EXISTS(SELECT 1 FROM dbo.ContactoProveedor WHERE ProveedorId=@ProveedorId AND EsPrincipal=1)
@@ -153,64 +188,144 @@ public sealed class ProveedorRepository : IProveedorRepository
             WHERE ProveedorId=@ProveedorId AND EsPrincipal=1;
             ELSE INSERT dbo.ContactoProveedor(ProveedorId,Nombre,Cargo,Telefono,Correo,EsPrincipal,FechaCreacion,UsuarioCreacionId)
             VALUES(@ProveedorId,@Nombre,@Cargo,@Telefono,@Correo,1,SYSUTCDATETIME(),@Usuario);";
-        Parametro(cmd, "@ProveedorId", proveedor.ProveedorId);
-        Parametro(cmd, "@Usuario", usuarioId);
-        Parametro(cmd, "@Nombre", contacto.Nombre);
-        Parametro(cmd, "@Cargo", contacto.Cargo ?? (object)DBNull.Value);
-        Parametro(cmd, "@Telefono", contacto.Telefono ?? (object)DBNull.Value);
-        Parametro(cmd, "@Correo", contacto.Correo ?? (object)DBNull.Value);
+        AddParameter(cmd, "@ProveedorId", proveedor.ProveedorId);
+        AddParameter(cmd, "@Usuario", usuarioId);
+        AddParameter(cmd, "@Nombre", contacto.Nombre);
+        AddParameter(cmd, "@Cargo", (object?)contacto.Cargo ?? DBNull.Value);
+        AddParameter(cmd, "@Telefono", (object?)contacto.Telefono ?? DBNull.Value);
+        AddParameter(cmd, "@Correo", (object?)contacto.Correo ?? DBNull.Value);
         await cmd.ExecuteNonQueryAsync();
     }
 
-    private static async Task<IReadOnlyList<Proveedor>> LeerAsync(DbCommand cmd)
+    private static async Task<IReadOnlyList<Proveedor>> ReadProvidersAsync(DbCommand cmd)
     {
-        var lista = new List<Proveedor>();
+        var providers = new List<Proveedor>();
         await using var reader = await cmd.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
-            var proveedor = new Proveedor
-            {
-                ProveedorId = reader.GetInt32(reader.GetOrdinal("ProveedorId")),
-                PublicId = reader.GetGuid(reader.GetOrdinal("PublicId")),
-                Nit = reader.GetString(reader.GetOrdinal("Nit")),
-                RazonSocial = reader.GetString(reader.GetOrdinal("RazonSocial")),
-                Telefono = Texto(reader, "Telefono"),
-                Correo = Texto(reader, "Correo"),
-                Estado = reader.GetBoolean(reader.GetOrdinal("Estado")),
-                FechaCreacion = reader.GetDateTime(reader.GetOrdinal("FechaCreacion")),
-                UsuarioCreacionId = GuidNulo(reader, "UsuarioCreacionId"),
-                FechaModificacion = FechaNula(reader, "FechaModificacion"),
-                UsuarioModificacionId = GuidNulo(reader, "UsuarioModificacionId")
-            };
-            if (!reader.IsDBNull(reader.GetOrdinal("ContactoProveedorId")))
-            {
-                proveedor.ContactoPrincipal = new ContactoProveedor
-                {
-                    ContactoProveedorId = reader.GetInt32(reader.GetOrdinal("ContactoProveedorId")),
-                    ProveedorId = proveedor.ProveedorId,
-                    Nombre = reader.GetString(reader.GetOrdinal("ContactoNombre")),
-                    Cargo = Texto(reader, "ContactoCargo"),
-                    Telefono = Texto(reader, "ContactoTelefono"),
-                    Correo = Texto(reader, "ContactoCorreo"),
-                    EsPrincipal = true
-                };
-            }
-            lista.Add(proveedor);
+            providers.Add(MapProvider(reader));
         }
-        return lista;
+
+        return providers;
     }
 
-    private static void DatosProveedor(DbCommand cmd, Proveedor p)
+    private static Proveedor MapProvider(DbDataReader reader)
     {
-        Parametro(cmd, "@Nit", p.Nit); Parametro(cmd, "@RazonSocial", p.RazonSocial);
-        Parametro(cmd, "@Telefono", p.Telefono ?? (object)DBNull.Value); Parametro(cmd, "@Correo", p.Correo ?? (object)DBNull.Value);
+        var proveedorId = ReadRequiredInt(reader, "ProveedorId");
+        return new Proveedor
+        {
+            ProveedorId = proveedorId,
+            Nit = reader.GetString(reader.GetOrdinal("Nit")),
+            RazonSocial = reader.GetString(reader.GetOrdinal("RazonSocial")),
+            Telefono = ReadNullableString(reader, "Telefono"),
+            Correo = ReadNullableString(reader, "Correo"),
+            Estado = reader.GetBoolean(reader.GetOrdinal("Estado")),
+            FechaCreacion = reader.GetDateTime(reader.GetOrdinal("FechaCreacion")),
+            UsuarioCreacionId = ReadRequiredInt(reader, "UsuarioCreacionId"),
+            FechaModificacion = ReadNullableDateTime(reader, "FechaModificacion"),
+            UsuarioModificacionId = ReadNullableInt(reader, "UsuarioModificacionId"),
+            ContactoPrincipal = MapContactIfPresent(reader, proveedorId)
+        };
     }
-    private static string ColumnaOrden(OrdenProveedores o) => o switch
-    { OrdenProveedores.Nit => "p.Nit", OrdenProveedores.Correo => "p.Correo", OrdenProveedores.FechaCreacion => "p.FechaCreacion", _ => "p.RazonSocial" };
-    private Guid UsuarioId() => _usuario.UsuarioId ?? throw new InvalidOperationException("No existe usuario actual para auditoría.");
-    private static bool EsNitDuplicado(SqlException ex) => ex.Number is 2601 or 2627 && ex.Message.Contains("UQ_Proveedor_Nit", StringComparison.OrdinalIgnoreCase);
-    private static string? Texto(DbDataReader r, string c) { var i = r.GetOrdinal(c); return r.IsDBNull(i) ? null : r.GetString(i); }
-    private static Guid? GuidNulo(DbDataReader r, string c) { var i = r.GetOrdinal(c); return r.IsDBNull(i) ? null : r.GetGuid(i); }
-    private static DateTime? FechaNula(DbDataReader r, string c) { var i = r.GetOrdinal(c); return r.IsDBNull(i) ? null : r.GetDateTime(i); }
-    private static void Parametro(DbCommand cmd, string nombre, object valor) { var p = cmd.CreateParameter(); p.ParameterName = nombre; p.Value = valor; cmd.Parameters.Add(p); }
+
+    private static ContactoProveedor? MapContactIfPresent(DbDataReader reader, int proveedorId)
+    {
+        if (reader.IsDBNull(reader.GetOrdinal("ContactoProveedorId")))
+        {
+            return null;
+        }
+
+        return new ContactoProveedor
+        {
+            ContactoProveedorId = ReadRequiredInt(reader, "ContactoProveedorId"),
+            ProveedorId = proveedorId,
+            Nombre = reader.GetString(reader.GetOrdinal("ContactoNombre")),
+            Cargo = ReadNullableString(reader, "ContactoCargo"),
+            Telefono = ReadNullableString(reader, "ContactoTelefono"),
+            Correo = ReadNullableString(reader, "ContactoCorreo"),
+            EsPrincipal = true,
+            FechaCreacion = reader.GetDateTime(reader.GetOrdinal("ContactoFechaCreacion")),
+            UsuarioCreacionId = ReadRequiredInt(reader, "ContactoUsuarioCreacionId"),
+            FechaModificacion = ReadNullableDateTime(reader, "ContactoFechaModificacion"),
+            UsuarioModificacionId = ReadNullableInt(reader, "ContactoUsuarioModificacionId")
+        };
+    }
+
+    private int RequireUserId() =>
+        _usuario.UsuarioId is int id && id > 0
+            ? id
+            : throw new InvalidOperationException("No existe un usuario válido para registrar la auditoría.");
+
+    private static void ValidateUniqueColumn(string columna)
+    {
+        if (columna != IProveedorRepository.ColumnaNit)
+        {
+            throw new ArgumentException("Columna no válida.", nameof(columna));
+        }
+    }
+
+    private static void AddFilterParameters(DbCommand cmd, FiltroProveedores filtro)
+    {
+        AddParameter(cmd, "@Estado", FormatNullableBool(filtro.Estado));
+        AddParameter(cmd, "@Busqueda", FormatSearchText(filtro.Busqueda));
+    }
+
+    private static object FormatNullableBool(bool? value) =>
+        value.HasValue ? value.Value : DBNull.Value;
+
+    private static object FormatNullableInt(int? value) =>
+        value.HasValue ? value.Value : DBNull.Value;
+
+    private static object FormatSearchText(string? search) =>
+        string.IsNullOrWhiteSpace(search) ? DBNull.Value : search.Trim();
+
+    private static void AddProviderDataParameters(DbCommand cmd, Proveedor provider)
+    {
+        AddParameter(cmd, "@Nit", provider.Nit);
+        AddParameter(cmd, "@RazonSocial", provider.RazonSocial);
+        AddParameter(cmd, "@Telefono", (object?)provider.Telefono ?? DBNull.Value);
+        AddParameter(cmd, "@Correo", (object?)provider.Correo ?? DBNull.Value);
+    }
+
+    private static string ResolveSortColumn(OrdenProveedores orden) =>
+        SortColumns.GetValueOrDefault(orden, "p.RazonSocial");
+
+    private static string ResolveSortDirection(bool descendente) =>
+        descendente ? "DESC" : "ASC";
+
+    private static bool IsDuplicateNit(SqlException ex) =>
+        IsUniqueConstraintError(ex.Number)
+        && ex.Message.Contains("UQ_Proveedor_Nit", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsUniqueConstraintError(int errorNumber) =>
+        errorNumber is 2601 or 2627;
+
+    private static int ReadRequiredInt(DbDataReader reader, string column) =>
+        reader.GetInt32(reader.GetOrdinal(column));
+
+    private static int? ReadNullableInt(DbDataReader reader, string column)
+    {
+        var ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal) ? null : reader.GetInt32(ordinal);
+    }
+
+    private static string? ReadNullableString(DbDataReader reader, string column)
+    {
+        var ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+    }
+
+    private static DateTime? ReadNullableDateTime(DbDataReader reader, string column)
+    {
+        var ordinal = reader.GetOrdinal(column);
+        return reader.IsDBNull(ordinal) ? null : reader.GetDateTime(ordinal);
+    }
+
+    private static void AddParameter(DbCommand cmd, string name, object value)
+    {
+        var parameter = cmd.CreateParameter();
+        parameter.ParameterName = name;
+        parameter.Value = value;
+        cmd.Parameters.Add(parameter);
+    }
 }
