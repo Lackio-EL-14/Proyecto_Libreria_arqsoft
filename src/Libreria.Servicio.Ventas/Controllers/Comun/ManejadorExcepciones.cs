@@ -1,13 +1,10 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Data.SqlClient;
+using Polly;
 
 namespace Libreria.Servicio.Ventas.Controllers.Comun;
 
-/// <summary>
-/// Errores que no son reglas de negocio (contrato 6.5): si la BD de Ventas no responde → 503,
-/// cualquier otra excepción → 500. Ambos con <see cref="ProblemDetails"/> y sin detalles internos.
-/// </summary>
 public sealed class ManejadorExcepciones : IExceptionHandler
 {
     private readonly IProblemDetailsService _problemas;
@@ -21,14 +18,9 @@ public sealed class ManejadorExcepciones : IExceptionHandler
 
     public async ValueTask<bool> TryHandleAsync(HttpContext contexto, Exception excepcion, CancellationToken ct)
     {
-        var bdCaida = EsBaseDeDatosCaida(excepcion);
-
-        _logger.LogError(
-            excepcion,
-            bdCaida ? "La BD de Ventas no responde." : "Error inesperado en Ventas.");
-        contexto.Response.StatusCode = bdCaida
-            ? StatusCodes.Status503ServiceUnavailable
-            : StatusCodes.Status500InternalServerError;
+        var error = ResolveError(excepcion, ct);
+        _logger.LogError(excepcion, error.LogMessage);
+        contexto.Response.StatusCode = error.Status;
 
         return await _problemas.TryWriteAsync(new ProblemDetailsContext
         {
@@ -36,18 +28,54 @@ public sealed class ManejadorExcepciones : IExceptionHandler
             Exception = excepcion,
             ProblemDetails = new ProblemDetails
             {
-                Status = contexto.Response.StatusCode,
-                Title = bdCaida
-                    ? "El servicio de Ventas no está disponible."
-                    : "Ocurrió un error inesperado.",
-                Detail = bdCaida
-                    ? "No se pudo conectar con la base de datos de ventas. Intente nuevamente en unos minutos."
-                    : "No se pudo completar la operación. Intente nuevamente."
+                Status = error.Status,
+                Title = error.Title,
+                Detail = error.Detail
             }
         });
     }
 
-    /// <summary>Sin conexión con SQL Server (servidor apagado, red, tiempo agotado).</summary>
     public static bool EsBaseDeDatosCaida(Exception excepcion) =>
-        excepcion is SqlException sql && (sql.IsTransient || sql.Number is -2 or 53 or 10060);
+        excepcion is SqlException sql && IsTransientSqlError(sql);
+
+    public static bool EsDependenciaCaida(Exception excepcion, CancellationToken ct) =>
+        IsHttpOrResilienceError(excepcion) || IsTimeoutCancellation(excepcion, ct);
+
+    private static ErrorDescriptor ResolveError(Exception excepcion, CancellationToken ct)
+    {
+        if (EsBaseDeDatosCaida(excepcion))
+        {
+            return new ErrorDescriptor(
+                StatusCodes.Status503ServiceUnavailable,
+                "La BD de Ventas no responde.",
+                "El servicio de Ventas no está disponible.",
+                "No se pudo conectar con la base de datos de ventas. Intente nuevamente en unos minutos.");
+        }
+
+        if (EsDependenciaCaida(excepcion, ct))
+        {
+            return new ErrorDescriptor(
+                StatusCodes.Status503ServiceUnavailable,
+                "Un microservicio del que depende Ventas no responde.",
+                "Un servicio necesario no está disponible.",
+                "No se pudo comunicar con un microservicio necesario. Intente nuevamente en unos minutos.");
+        }
+
+        return new ErrorDescriptor(
+            StatusCodes.Status500InternalServerError,
+            "Error inesperado en Ventas.",
+            "Ocurrió un error inesperado.",
+            "No se pudo completar la operación. Intente nuevamente.");
+    }
+
+    private static bool IsTransientSqlError(SqlException sql) =>
+        sql.IsTransient || sql.Number is -2 or 53 or 10060;
+
+    private static bool IsHttpOrResilienceError(Exception excepcion) =>
+        excepcion is HttpRequestException or ExecutionRejectedException;
+
+    private static bool IsTimeoutCancellation(Exception excepcion, CancellationToken ct) =>
+        excepcion is TaskCanceledException && !ct.IsCancellationRequested;
+
+    private sealed record ErrorDescriptor(int Status, string LogMessage, string Title, string Detail);
 }
