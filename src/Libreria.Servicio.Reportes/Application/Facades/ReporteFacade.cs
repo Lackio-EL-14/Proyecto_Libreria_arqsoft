@@ -1,0 +1,75 @@
+using Libreria.Servicio.Reportes.Application.UseCases.Reportes;
+using Libreria.Servicio.Reportes.Domain;
+using Libreria.Servicio.Reportes.Domain.Reportes;
+using Libreria.Servicio.Reportes.Application.Abstractions;
+
+namespace Libreria.Servicio.Reportes.Application.Facades;
+
+/// <summary>Fachada de entrada a los casos de uso de Reportes.</summary>
+public sealed class ReporteFacade(
+    ObtenerComprobanteReporteUseCase comprobante,
+    ObtenerVentasPorClienteUseCase ventasPorCliente,
+    ObtenerVentasPorCategoriaUseCase ventasPorCategoria,
+    IUsuarioActual usuarioActual,
+    IReportePdfGenerator generadorPdf,
+    IReportChartRenderer chartRenderer)
+{
+    public Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken ct) =>
+        comprobante.EjecutarAsync(ventaId, ct);
+
+    public Result<byte[]> GenerarComprobante(ComprobanteReporte comprobante)
+    {
+        var filas = comprobante.Lineas.Select(linea => (IReadOnlyList<object?>)[
+            linea.Cantidad, linea.Descripcion, linea.PrecioUnitario, linea.Importe]).ToArray();
+        var resumen = new[]
+        {
+            $"Venta N.º {comprobante.Id} · Fecha: {comprobante.Fecha:dd/MM/yyyy HH:mm}",
+            $"Cliente: {comprobante.ClienteRazonSocial} · CI/NIT: {comprobante.ClienteCiNit}",
+            $"Vendedor: {comprobante.VendedorIniciales}",
+            $"Estado: {comprobante.Estado}",
+            $"TOTAL: Bs {comprobante.Total:N2}",
+            $"Total en literal: {ImporteEnLiteral.Convertir(comprobante.Total)}"
+        };
+        return GenerarPdf("Comprobante de venta", ["Cant.", "Producto", "Precio (Bs)", "Subtotal (Bs)"], filas, resumen);
+    }
+
+    public Task<Result<IReadOnlyList<VentasPorClienteReporte>>> ObtenerVentasPorClienteAsync(
+        DateOnly desde, DateOnly hasta, string orden, bool descendente, CancellationToken ct) =>
+        ventasPorCliente.EjecutarAsync(desde, hasta, orden, descendente, ct);
+
+    public Result<byte[]> GenerarVentasPorCliente(IReadOnlyList<VentasPorClienteReporte> filas) =>
+        GenerarPdf("Ventas por cliente", ["Cliente", "Monto total (Bs)"],
+            filas.Select(f => (IReadOnlyList<object?>)[f.Cliente, f.Monto]).ToArray(),
+            [$"Clientes con ventas: {filas.Count}"]);
+
+    public Task<Result<IReadOnlyList<VentasPorCategoriaReporte>>> ObtenerVentasPorCategoriaAsync(
+        DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCategoria.EjecutarAsync(desde, hasta, ct);
+
+    public Result<byte[]> GenerarVentasPorCategoria(IReadOnlyList<VentasPorCategoriaReporte> filas)
+    {
+        var grafico = chartRenderer.Render(filas.Select(f => f.Categoria).ToArray(), filas.Select(f => f.Monto).ToArray());
+        return GenerarPdf("Ventas por categoría", ["Categoría", "Total vendido (Bs)"],
+            filas.Select(f => (IReadOnlyList<object?>)[f.Categoria, f.Monto]).ToArray(),
+            [$"Total vendido: Bs {filas.Sum(f => f.Monto):N2}"], grafico);
+    }
+
+    public Result<byte[]> GenerarPdf(
+        string titulo,
+        IReadOnlyList<string> columnas,
+        IReadOnlyList<IReadOnlyList<object?>> filas,
+        IReadOnlyList<string>? resumen = null,
+        byte[]? grafico = null)
+    {
+        if (usuarioActual.UsuarioId is not > 0 || string.IsNullOrWhiteSpace(usuarioActual.NombreUsuario))
+            return Result<byte[]>.Error("No se pudo identificar al usuario que genera el reporte.");
+
+        var documento = new DocumentoReporte(
+            titulo,
+            usuarioActual.NombreUsuario,
+            DateTimeOffset.UtcNow,
+            columnas,
+            filas,
+            resumen);
+        return generadorPdf.Generar(documento, grafico);
+    }
+}
