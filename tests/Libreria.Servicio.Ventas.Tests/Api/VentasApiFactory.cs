@@ -36,12 +36,18 @@ public sealed class VentasApiFactory : WebApplicationFactory<Program>
             servicios.RemoveAll<VentaRepositoryFactory>();
             servicios.RemoveAll<IUnidadDeTrabajo>();
             servicios.RemoveAll<IOutbox>();
+            servicios.RemoveAll<IClientesPort>();
+            servicios.RemoveAll<IProductosPort>();
             servicios.AddSingleton<VentaRepositoryFalso>();
             servicios.AddSingleton<UnidadDeTrabajoDirecta>();
             servicios.AddSingleton<IUnidadDeTrabajo>(sp =>
                 sp.GetRequiredService<UnidadDeTrabajoDirecta>());
             servicios.AddSingleton<OutboxEnMemoria>();
             servicios.AddSingleton<IOutbox>(sp => sp.GetRequiredService<OutboxEnMemoria>());
+            servicios.AddSingleton<ClientesPortFalso>();
+            servicios.AddSingleton<IClientesPort>(sp => sp.GetRequiredService<ClientesPortFalso>());
+            servicios.AddSingleton<ProductosPortFalso>();
+            servicios.AddSingleton<IProductosPort>(sp => sp.GetRequiredService<ProductosPortFalso>());
             servicios.AddSingleton<VentaRepositoryFactory>(sp =>
                 new VentaRepositoryFactoryFalsa(sp.GetRequiredService<VentaRepositoryFalso>()));
             servicios.AddControllers().AddApplicationPart(typeof(ControladorDePrueba).Assembly);

@@ -8,7 +8,9 @@ using Libreria.Servicio.Ventas.Application.UseCases.Ventas;
 using Libreria.Servicio.Ventas.Controllers.Comun;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
 using Libreria.Servicio.Ventas.Infrastructure.Factories;
+using Libreria.Servicio.Ventas.Infrastructure.Http;
 using Libreria.Servicio.Ventas.Infrastructure.Mensajeria;
+using Libreria.Servicio.Ventas.Infrastructure.Resiliencia;
 using Libreria.Servicio.Ventas.Infrastructure.Seguridad;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -52,6 +54,21 @@ builder.Services.AddScoped<IUnidadDeTrabajo, UnidadDeTrabajoSql>();
 builder.Services.AddScoped<VentaRepositoryFactory, SqlVentaRepositoryFactory>();
 builder.Services.AddScoped<IVentaConsultasFacade, VentaConsultasFacade>();
 builder.Services.AddScoped<IAnularVentaUseCase, AnularVentaUseCase>();
+builder.Services.AddScoped<IRegistrarVentaUseCase, RegistrarVentaUseCase>();
+builder.Services.AddScoped<IObtenerEstadoVentaUseCase, ObtenerEstadoVentaUseCase>();
+
+// Puertos hacia Clientes y Productos: el adaptador reenvía el JWT y US-160 aporta retry solo para
+// GET, timeout por intento y circuit breaker. El caso de uso no depende de HttpClient.
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddTransient<ReenviarAutorizacionHandler>();
+builder.Services.AddHttpClient<IClientesPort, ClientesHttpAdapter>(cliente =>
+        cliente.BaseAddress = new Uri(builder.Configuration["Servicios:Clientes"]!))
+    .AddHttpMessageHandler<ReenviarAutorizacionHandler>()
+    .AddResilienciaHttp(builder.Configuration);
+builder.Services.AddHttpClient<IProductosPort, ProductosHttpAdapter>(cliente =>
+        cliente.BaseAddress = new Uri(builder.Configuration["Servicios:Productos"]!))
+    .AddHttpMessageHandler<ReenviarAutorizacionHandler>()
+    .AddResilienciaHttp(builder.Configuration);
 
 // 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
 //    de evento se registra como IManejadorEvento (US-150).
@@ -67,7 +84,6 @@ builder.Services.AddScoped<IManejadorEvento, StockRestauracionFallidaManejador>(
 
 // 5. Usuario actual de la bitácora: en HTTP sale del claim usuario_id del JWT; dentro de la saga,
 //    del usuarioId del evento (quien inició la operación).
-builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<UsuarioActualDesdeToken>();
 builder.Services.AddScoped<UsuarioActualDesdeMensaje>();
 builder.Services.AddScoped<IUsuarioActual>(sp =>

@@ -93,13 +93,27 @@ internal sealed class VentaRepositoryFalso : IVentaRepository
         CancellationToken cancellationToken = default) =>
         Task.FromResult(_ventas.Values.SingleOrDefault(v => v.SolicitudId == solicitudId));
 
+    public Task<Venta?> ObtenerPorSolicitudIdParaCrearAsync(
+        Guid solicitudId,
+        CancellationToken cancellationToken = default) =>
+        ObtenerPorSolicitudIdAsync(solicitudId, cancellationToken);
+
     public Task<Venta?> ObtenerPorIdParaActualizarAsync(
         int ventaId,
         CancellationToken cancellationToken = default) =>
         ObtenerPorIdAsync(ventaId, cancellationToken);
 
-    public Task<int> CrearAsync(Venta venta, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("El doble de consulta no persiste ventas.");
+    public Task<int> CrearAsync(Venta venta, CancellationToken cancellationToken = default)
+    {
+        var repetida = _ventas.Values.SingleOrDefault(v => v.SolicitudId == venta.SolicitudId);
+        if (repetida is not null)
+            return Task.FromResult(repetida.VentaId);
+
+        var id = _ventas.Count == 0 ? 1 : _ventas.Keys.Max() + 1;
+        AsignarId(venta, nameof(Venta.VentaId), id);
+        _ventas.Add(id, venta);
+        return Task.FromResult(id);
+    }
 
     public Task<bool> ActualizarEstadoAsync(
         Venta venta,

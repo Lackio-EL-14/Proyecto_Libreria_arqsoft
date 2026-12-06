@@ -1,9 +1,7 @@
-using System.Text.RegularExpressions;
-
 namespace Libreria.Servicio.Ventas.Domain.Entities;
 
 /// <summary>Copia inmutable de un producto y sus valores al registrar la venta.</summary>
-public sealed partial class DetalleVenta
+public sealed class DetalleVenta
 {
     private const decimal MaximoDecimalSql = 9_999_999_999.99m;
     private DetalleVenta() { }
@@ -25,11 +23,11 @@ public sealed partial class DetalleVenta
         decimal precioUnitario,
         decimal costoUnitario)
     {
-        var id = Texto.Normalizar(productoId).ToLowerInvariant();
+        var id = IdentificadorProducto.Normalizar(productoId);
         var nombre = Texto.Normalizar(productoNombre);
         var errores = new Dictionary<string, string>();
 
-        if (!ObjectIdMongo().IsMatch(id))
+        if (!IdentificadorProducto.EsValido(id))
             errores[nameof(ProductoId)] = "El identificador del producto debe tener 24 caracteres hexadecimales.";
         if (nombre.Length is 0 or > 200)
             errores[nameof(ProductoNombre)] = "El nombre del producto es obligatorio y admite hasta 200 caracteres.";
@@ -72,7 +70,4 @@ public sealed partial class DetalleVenta
             PrecioUnitario = precioUnitario,
             CostoUnitario = costoUnitario
         };
-
-    [GeneratedRegex("^[0-9a-f]{24}$", RegexOptions.CultureInvariant)]
-    private static partial Regex ObjectIdMongo();
 }

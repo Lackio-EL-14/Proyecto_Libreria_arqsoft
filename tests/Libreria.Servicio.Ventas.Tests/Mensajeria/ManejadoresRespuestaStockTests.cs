@@ -252,6 +252,11 @@ public sealed class ManejadoresRespuestaStockTests
         public Task<Venta?> ObtenerPorSolicitudIdAsync(Guid solicitudId, CancellationToken cancellationToken = default) =>
             Task.FromResult<Venta?>(venta.SolicitudId == solicitudId ? venta : null);
 
+        public Task<Venta?> ObtenerPorSolicitudIdParaCrearAsync(
+            Guid solicitudId,
+            CancellationToken cancellationToken = default) =>
+            ObtenerPorSolicitudIdAsync(solicitudId, cancellationToken);
+
         public Task<int> CrearAsync(Venta entidad, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
