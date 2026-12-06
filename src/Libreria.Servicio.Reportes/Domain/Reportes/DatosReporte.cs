@@ -17,6 +17,9 @@ public sealed record ClienteReporte(int Id, string CiNit, string RazonSocial);
 
 public sealed record ProductoReporte(string Id, string Nombre, string? Categoria);
 public sealed record VentasPorClienteReporte(int ClienteId, string Cliente, decimal Monto);
+public sealed record VentaDetalleReporte(int Id, string Estado, IReadOnlyList<LineaVentaDetalleReporte> Lineas);
+public sealed record LineaVentaDetalleReporte(string ProductoId, decimal Importe);
+public sealed record VentasPorCategoriaReporte(string Categoria, decimal Monto);
 
 public sealed record DocumentoReporte(
     string Titulo,

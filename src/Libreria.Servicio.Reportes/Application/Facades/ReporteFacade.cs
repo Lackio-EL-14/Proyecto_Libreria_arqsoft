@@ -11,7 +11,8 @@ public sealed class ReporteFacade(
     ObtenerVentasPorClienteUseCase ventasPorCliente,
     ObtenerVentasPorCategoriaUseCase ventasPorCategoria,
     IUsuarioActual usuarioActual,
-    IReportePdfGenerator generadorPdf)
+    IReportePdfGenerator generadorPdf,
+    IReportChartRenderer chartRenderer)
 {
     public Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken ct) =>
         comprobante.EjecutarAsync(ventaId, ct);
@@ -41,8 +42,16 @@ public sealed class ReporteFacade(
             filas.Select(f => (IReadOnlyList<object?>)[f.Cliente, f.Monto]).ToArray(),
             [$"Clientes con ventas: {filas.Count}"]);
 
-    public Task<Result<IReadOnlyList<VentaReporte>>> ObtenerVentasPorCategoriaAsync(
+    public Task<Result<IReadOnlyList<VentasPorCategoriaReporte>>> ObtenerVentasPorCategoriaAsync(
         DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCategoria.EjecutarAsync(desde, hasta, ct);
+
+    public Result<byte[]> GenerarVentasPorCategoria(IReadOnlyList<VentasPorCategoriaReporte> filas)
+    {
+        var grafico = chartRenderer.Render(filas.Select(f => f.Categoria).ToArray(), filas.Select(f => f.Monto).ToArray());
+        return GenerarPdf("Ventas por categoría", ["Categoría", "Total vendido (Bs)"],
+            filas.Select(f => (IReadOnlyList<object?>)[f.Categoria, f.Monto]).ToArray(),
+            [$"Total vendido: Bs {filas.Sum(f => f.Monto):N2}"], grafico);
+    }
 
     public Result<byte[]> GenerarPdf(
         string titulo,

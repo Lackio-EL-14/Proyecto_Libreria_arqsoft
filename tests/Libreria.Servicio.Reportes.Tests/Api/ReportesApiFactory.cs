@@ -70,6 +70,9 @@ public sealed class VentasReportesApiFalsa : IVentasReportesApi
     public Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken ct) =>
         Task.FromResult(Resultado);
 
+    public Task<Result<VentaDetalleReporte>> ObtenerDetalleAsync(int ventaId, CancellationToken ct) =>
+        Task.FromResult(Result<VentaDetalleReporte>.Error("No usado."));
+
     public Task<Result<IReadOnlyList<VentaReporte>>> ListarAsync(DateOnly? desde, DateOnly? hasta, CancellationToken ct) =>
         Task.FromResult(Result<IReadOnlyList<VentaReporte>>.Success([]));
 }

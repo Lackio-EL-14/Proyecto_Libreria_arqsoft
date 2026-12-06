@@ -48,6 +48,19 @@ public sealed class VentasReportesHttpAdapter(HttpClient http) : IVentasReportes
         }
     }
 
+    public async Task<Result<VentaDetalleReporte>> ObtenerDetalleAsync(int ventaId, CancellationToken ct)
+    {
+        try
+        {
+            using var respuesta = await http.GetAsync($"api/ventas/{ventaId}", ct);
+            return await RespuestaDependencia.LeerAsync<VentaDetalleReporte>(respuesta, ct);
+        }
+        catch (Exception ex) when (EsFallaDeServicio(ex, ct))
+        {
+            return Result<VentaDetalleReporte>.Fallo(Result.NoDisponible(RespuestaDependencia.MensajeNoDisponible));
+        }
+    }
+
     public async Task<Result<IReadOnlyList<VentaReporte>>> ListarAsync(
         DateOnly? desde, DateOnly? hasta, CancellationToken ct)
     {

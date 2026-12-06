@@ -6,6 +6,7 @@ namespace Libreria.Servicio.Reportes.Application.Abstractions;
 public interface IVentasReportesApi
 {
     Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken cancellationToken);
+    Task<Result<VentaDetalleReporte>> ObtenerDetalleAsync(int ventaId, CancellationToken cancellationToken);
     Task<Result<IReadOnlyList<VentaReporte>>> ListarAsync(DateOnly? desde, DateOnly? hasta, CancellationToken cancellationToken);
 }
 

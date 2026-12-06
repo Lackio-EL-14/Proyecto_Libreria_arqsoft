@@ -36,4 +36,17 @@ public sealed class ReportesController(ReporteFacade reportes) : ControllerBase
         var pdf = reportes.GenerarVentasPorCliente(datos.Valor);
         return pdf.AActionResult(bytes => File(bytes, "application/pdf", "ventas-por-cliente.pdf"));
     }
+
+    [HttpGet("ventas-por-categoria")]
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    public async Task<IActionResult> ObtenerVentasPorCategoria(
+        [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta, CancellationToken ct = default)
+    {
+        if (desde is null || hasta is null)
+            return Result.Error("Debe indicar las fechas desde y hasta.").AProblemDetails();
+        var datos = await reportes.ObtenerVentasPorCategoriaAsync(desde.Value, hasta.Value, ct);
+        if (datos.IsError) return datos.AProblemDetails();
+        var pdf = reportes.GenerarVentasPorCategoria(datos.Valor);
+        return pdf.AActionResult(bytes => File(bytes, "application/pdf", "ventas-por-categoria.pdf"));
+    }
 }

@@ -59,16 +59,33 @@ public sealed class ObtenerVentasPorClienteUseCase(IVentasReportesApi ventas, IC
 
 public sealed class ObtenerVentasPorCategoriaUseCase(IVentasReportesApi ventas, IProductosReportesApi productos)
 {
-    public async Task<Result<IReadOnlyList<VentaReporte>>> EjecutarAsync(
+    public async Task<Result<IReadOnlyList<VentasPorCategoriaReporte>>> EjecutarAsync(
         DateOnly desde, DateOnly hasta, CancellationToken ct)
     {
         if (hasta < desde)
-            return Result<IReadOnlyList<VentaReporte>>.Error("La fecha hasta no puede ser anterior a desde.");
+            return Result<IReadOnlyList<VentasPorCategoriaReporte>>.Error("La fecha hasta no puede ser anterior a desde.");
 
         var ventasResult = await ventas.ListarAsync(desde, hasta, ct);
-        if (ventasResult.IsError) return Result<IReadOnlyList<VentaReporte>>.Fallo(ventasResult);
+        if (ventasResult.IsError) return Result<IReadOnlyList<VentasPorCategoriaReporte>>.Fallo(ventasResult);
         var productosResult = await productos.ListarAsync(ct);
-        if (productosResult.IsError) return Result<IReadOnlyList<VentaReporte>>.Fallo(productosResult);
-        return Result<IReadOnlyList<VentaReporte>>.Success(ventasResult.Valor);
+        if (productosResult.IsError) return Result<IReadOnlyList<VentasPorCategoriaReporte>>.Fallo(productosResult);
+
+        var productosPorId = productosResult.Valor.ToDictionary(p => p.Id, p => p.Categoria ?? "Sin categoría");
+        var totales = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var venta in ventasResult.Valor.Where(v => !v.Estado.Equals("Anulada", StringComparison.OrdinalIgnoreCase)
+                                                             && !v.Estado.Equals("Rechazada", StringComparison.OrdinalIgnoreCase)))
+        {
+            var detalle = await ventas.ObtenerDetalleAsync(venta.Id, ct);
+            if (detalle.IsError) return Result<IReadOnlyList<VentasPorCategoriaReporte>>.Fallo(detalle);
+            foreach (var linea in detalle.Valor.Lineas)
+            {
+                if (!productosPorId.TryGetValue(linea.ProductoId, out var categoria)) continue;
+                totales[categoria] = totales.GetValueOrDefault(categoria) + linea.Importe;
+            }
+        }
+
+        return Result<IReadOnlyList<VentasPorCategoriaReporte>>.Success(totales
+            .Select(kv => new VentasPorCategoriaReporte(kv.Key, kv.Value))
+            .OrderByDescending(f => f.Monto).ToArray());
     }
 }

@@ -38,6 +38,8 @@ public sealed class VentasPorClienteUseCaseTests
         }
         public Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken ct) =>
             Task.FromResult(Result<ComprobanteReporte>.Error("No usado."));
+        public Task<Result<VentaDetalleReporte>> ObtenerDetalleAsync(int ventaId, CancellationToken ct) =>
+            Task.FromResult(Result<VentaDetalleReporte>.Error("No usado."));
     }
 
     private sealed class ClientesFalsos(IReadOnlyList<ClienteReporte> datos) : IClientesReportesApi
