@@ -18,8 +18,8 @@ public sealed class ObtenerListadoProductosUseCase
 
     public async Task<ProductoListado> EjecutarAsync(
         string? busqueda = null,
-        Guid? categoriaPublicId = null,
-        Guid? marcaPublicId = null,
+        string? categoriaId = null,
+        string? marcaId = null,
         bool? estado = null,
         OrdenProductos orden = OrdenProductos.Nombre,
         bool descendente = false)
@@ -27,8 +27,8 @@ public sealed class ObtenerListadoProductosUseCase
         var productos =
             await _productos.ObtenerFiltradasAsync(
                 busqueda,
-                categoriaPublicId,
-                marcaPublicId,
+                categoriaId,
+                marcaId,
                 estado,
                 orden,
                 descendente);
@@ -41,14 +41,14 @@ public sealed class ObtenerListadoProductosUseCase
 
         var items = productos
             .Select(producto => new ProductoListItem(
-                producto.PublicId,
+                producto.Id,
                 producto.Nombre,
                 producto.Stock,
                 producto.PrecioVenta,
                 producto.CostoAdquisicionActual,
-                producto.Categoria.PublicId,
+                producto.Categoria.Id,
                 producto.Categoria.Nombre,
-                producto.Marca.PublicId,
+                producto.Marca.Id,
                 producto.Marca.Nombre,
                 producto.EsPerecedero,
                 producto.Estado))
@@ -59,13 +59,13 @@ public sealed class ObtenerListadoProductosUseCase
             categorias
                 .Select(categoria =>
                     new CategoriaProductoOption(
-                        categoria.PublicId,
+                        categoria.Id,
                         categoria.Nombre))
                 .ToList(),
             marcas
                 .Select(marca =>
                     new MarcaProductoOption(
-                        marca.PublicId,
+                        marca.Id,
                         marca.Nombre))
                 .ToList());
     }

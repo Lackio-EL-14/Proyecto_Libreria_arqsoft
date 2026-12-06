@@ -41,7 +41,26 @@
 - Compilar: `dotnet build LibreriaSystem.slnx`
 - Probar: `dotnet test LibreriaSystem.slnx`
 - Contenedores: `docker compose up -d`; desde cero: `docker compose down -v && docker compose up -d` (ver `README`).
-- Correr todo: `./run-all.ps1` (Front, gateway y los MS) o `dotnet run --project src/<proyecto>`.
+- Correr todo: `./run-all.ps1` (8 procesos: Front, gateway y los 6 MS; Ventas en el 5105 y Reportes en el 5106) o `dotnet run --project src/<proyecto>`.
+
+### 4.1 El `.env` de cada integrante (lo hace la persona, no el agente)
+**No hay un `.env` del equipo: cada uno inventa sus propios valores.** Todo lo que usa el `.env` (BD, RabbitMQ y Keycloak) corre en contenedores de la propia máquina, y las contraseñas solo tienen que coincidir dentro de ella. Eso ya se resuelve solo: `docker compose` crea las BD y RabbitMQ con esos valores, `keycloak-configurar` los registra en Keycloak y `run-all.ps1` se los pasa a cada proceso .NET. No hace falta pedirle el suyo a nadie ni compartir el propio.
+
+Al actualizar al sprint final:
+1. Si no tiene `.env`, copiarlo: `Copy-Item .env.example .env`. Si ya tenía uno del entregable anterior, **agregarle** las variables nuevas: `VENTAS_DB_SA_PASSWORD`, `RABBITMQ_USUARIO` y `RABBITMQ_PASSWORD` (ver `.env.example`).
+2. Reemplazar cada `<contraseña>`, `<usuario-…>` y `<secreto>` por un valor inventado, respetando:
+   - **SQL Server** (`PROVEEDORES_`, `USUARIOS_` y `VENTAS_DB_SA_PASSWORD`): 8 o más caracteres con mayúscula, minúscula, número y símbolo. Si no cumple, el contenedor no arranca.
+   - **`KEYCLOAK_ADMIN_SEMILLA_PASSWORD` y `KEYCLOAK_VENDEDOR_SEMILLA_PASSWORD`**: la misma regla, y además distinta del nombre de usuario (`admin`, `vendedor`). Son las contraseñas con las que se ingresa al Front.
+   - **`RABBITMQ_USUARIO`**: cualquier nombre menos `guest`.
+   - **`KEYCLOAK_*_CLIENT_SECRET`**: valores largos y aleatorios (`openssl rand -base64 32` o el comando de PowerShell de `.env.example`).
+   - Evitar `;`, comillas y `$` en las contraseñas: rompen las cadenas de conexión y el script de PowerShell.
+   - `SMTP_*` y `BASE_URL` se dejan como en el ejemplo: los correos se guardan en `src/Libreria.Servicio.Usuarios/bin/Development/mail`.
+3. **Borrar las líneas `ConnectionStrings__*`**: `run-all.ps1` las arma con las contraseñas de arriba y la de Productos ya trae `?replicaSet=rs0`. Si prefiere conservarlas, cada contraseña debe coincidir con la de su BD y la de `ConnectionStrings__ProductosDb` debe terminar en `?replicaSet=rs0`.
+4. **Obligatorio: `docker compose down -v && docker compose up -d`.** Cambiaron el realm de Keycloak (claim `usuario_id`), la BD de Usuarios y Mongo (ahora es *replica set*). Además, las BD y Keycloak guardan la contraseña en el volumen al crearlo: si se cambia una contraseña del `.env` sin `-v`, aparecen «Login failed for user 'sa'» o `invalid_client`.
+5. Verificar con `docker compose ps -a`: las BD, Keycloak y RabbitMQ en «healthy»/«running», y las tareas `*-init` y `keycloak-configurar` en «Exited (0)».
+6. `./run-all.ps1` y, en el navegador, **cerrar sesión y volver a ingresar**. Las sesiones viejas no traen `usuario_id` y se cierran solas.
+
+El agente puede explicar estos pasos, pero **no** abre, imprime ni escribe el `.env` (regla 6 de la sección 1).
 
 ## 5. Identificadores (bug del docente: no volver a usar `PublicId`)
 - **Prohibido `PublicId`** en código, BD, DTO, rutas, eventos, Front y documentación. Cada MS expone, referencia y audita con su **Id puro** (tabla de la sección 3). Las rutas son `{id:int}` o, en Productos, `{id}` validado como `ObjectId`.

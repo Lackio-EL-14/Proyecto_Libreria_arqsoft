@@ -1,6 +1,14 @@
 using Libreria.Servicio.Ventas.Application.Ports.Secondary;
+using Libreria.Servicio.Ventas.Application.Factories;
+using Libreria.Servicio.Ventas.Application.Facades;
+using Libreria.Servicio.Ventas.Application.Manejadores;
+using Libreria.Servicio.Ventas.Application.Models.Mensajeria.Eventos;
+using Libreria.Servicio.Ventas.Application.Ports.Primary;
+using Libreria.Servicio.Ventas.Application.UseCases.Ventas;
 using Libreria.Servicio.Ventas.Controllers.Comun;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
+using Libreria.Servicio.Ventas.Infrastructure.Factories;
+using Libreria.Servicio.Ventas.Infrastructure.Mensajeria;
 using Libreria.Servicio.Ventas.Infrastructure.Seguridad;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -37,9 +45,35 @@ conexiones.Configurar(cadenaVentas);
 builder.Services.AddSingleton(conexiones);
 builder.Services.AddScoped<IDbConnectionFactory, SqlConnectionFactory>();
 
-// 4. Usuario actual de la bitácora: en HTTP sale del claim usuario_id del JWT.
+// Unidad de trabajo (US-145): venta, detalle, historial y el evento del Outbox en una sola conexión y
+// transacción. Los repositorios piden sus comandos a SesionSql.CrearComando().
+builder.Services.AddScoped<SesionSql>();
+builder.Services.AddScoped<IUnidadDeTrabajo, UnidadDeTrabajoSql>();
+builder.Services.AddScoped<VentaRepositoryFactory, SqlVentaRepositoryFactory>();
+builder.Services.AddScoped<IVentaConsultasFacade, VentaConsultasFacade>();
+builder.Services.AddScoped<IAnularVentaUseCase, AnularVentaUseCase>();
+
+// 4. Saga (US-144): publicador, consumidor de ventas.queue y despachador Strategy. Cada manejador
+//    de evento se registra como IManejadorEvento (US-150).
+builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: "ventas.queue");
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockDescontado>, CompletarVentaSagaUseCase>();
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockRechazado>, RechazarVentaSagaUseCase>();
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockRestaurado>, ConfirmarAnulacionVentaSagaUseCase>();
+builder.Services.AddScoped<ITransicionVentaSagaUseCase<StockRestauracionFallida>, RegistrarRestauracionFallidaSagaUseCase>();
+builder.Services.AddScoped<IManejadorEvento, StockDescontadoManejador>();
+builder.Services.AddScoped<IManejadorEvento, StockRechazadoManejador>();
+builder.Services.AddScoped<IManejadorEvento, StockRestauradoManejador>();
+builder.Services.AddScoped<IManejadorEvento, StockRestauracionFallidaManejador>();
+
+// 5. Usuario actual de la bitácora: en HTTP sale del claim usuario_id del JWT; dentro de la saga,
+//    del usuarioId del evento (quien inició la operación).
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<IUsuarioActual, UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeMensaje>();
+builder.Services.AddScoped<IUsuarioActual>(sp =>
+    sp.GetRequiredService<ContextoMensaje>().HayMensaje
+        ? sp.GetRequiredService<UsuarioActualDesdeMensaje>()
+        : sp.GetRequiredService<UsuarioActualDesdeToken>());
 
 // Detrás del gateway: YARP envía X-Forwarded-*; así el Location de las respuestas apunta al gateway.
 builder.Services.Configure<ForwardedHeadersOptions>(opciones =>

@@ -121,13 +121,13 @@ else
                             <div class="table-actions">
                                 @if (proveedor.Estado)
                                 {
-                                    <a asp-page="./Edit" asp-route-id="@proveedor.PublicId" class="btn-table">Editar</a>
+                                    <a asp-page="./Edit" asp-route-id="@Model.ProtegerId(proveedor.Id)" class="btn-table">Editar</a>
                                     <button
                                         type="button"
                                         class="btn-table btn-table--danger"
                                         data-confirm-trigger
                                         data-modal-target="proveedor-baja-modal"
-                                        data-entity-id="@proveedor.PublicId"
+                                        data-entity-id="@Model.ProtegerId(proveedor.Id)"
                                         data-entity-name="@proveedor.RazonSocial">
                                         Dar de baja
                                     </button>
@@ -139,7 +139,7 @@ else
                                         class="btn-table"
                                         data-confirm-trigger
                                         data-modal-target="proveedor-reactivar-modal"
-                                        data-entity-id="@proveedor.PublicId"
+                                        data-entity-id="@Model.ProtegerId(proveedor.Id)"
                                         data-entity-name="@proveedor.RazonSocial">
                                         Reactivar
                                     </button>

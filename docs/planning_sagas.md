@@ -277,27 +277,29 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 - [x] Versionar `docs/planning_sagas.md` y `docs/CONTEXTO_AGENTES_SPRINT_FINAL.md` (si no se versionaron antes en un PR de documentación).
 
 ### US-144 – Mensajería con RabbitMQ y patrón Strategy · jueves 3 (mañana) · Strategy 5 pts
-- [ ] Puerto `IEventPublisher` en `Application` y adaptador `RabbitMqEventPublisher` en `Infrastructure/Mensajeria` (exchange `saga.exchange`, mensajes persistentes, *publisher confirms*).
-- [ ] `ConsumidorRabbitMq` (`BackgroundService`): declara su cola, *bindings* y `saga.dlq`; confirmación **manual** tras el commit; *prefetch* 10; reintento limitado (3) y envío a `saga.dlq`; un *scope* por mensaje; reconexión si RabbitMQ no está al arrancar.
-- [ ] **Strategy:** `IManejadorEvento` con `RoutingKey` y `ManejarAsync(...) → Task<Result>`; `DespachadorEventos` recibe todas las estrategias por DI y elige por *routing key*. Sin `switch` ni `if/else` por tipo de evento.
-- [ ] `UsuarioActualDesdeMensaje`: el usuario actual de cada *scope* sale de `UsuarioId`/`NombreUsuario` del evento.
-- [ ] Copiado en Ventas y Productos (sin biblioteca compartida). Cesar y Josue solo escriben **sus manejadores**.
-- [ ] Pruebas: el despachador elige la estrategia correcta; *routing key* desconocida → se registra y se descarta sin romper el consumidor.
+- [x] Puerto `IEventPublisher` en `Application` y adaptador `RabbitMqEventPublisher` en `Infrastructure/Mensajeria` (exchange `saga.exchange`, mensajes persistentes, *publisher confirms*).
+- [x] `ConsumidorRabbitMq` (`BackgroundService`): declara su cola, *bindings* y `saga.dlq`; confirmación **manual** tras el commit; *prefetch* 10; reintento limitado (3) y envío a `saga.dlq`; un *scope* por mensaje; reconexión si RabbitMQ no está al arrancar.
+- [x] **Strategy:** `IManejadorEvento` con `RoutingKey` y `ManejarAsync(...) → Task<Result>`; `DespachadorEventos` recibe todas las estrategias por DI y elige por *routing key*. Sin `switch` ni `if/else` por tipo de evento.
+- [x] `UsuarioActualDesdeMensaje`: el usuario actual de cada *scope* sale de `UsuarioId`/`NombreUsuario` del evento.
+- [x] Copiado en Ventas y Productos (sin biblioteca compartida). Cesar y Josue solo escriben **sus manejadores**.
+- [x] Pruebas: el despachador elige la estrategia correcta; *routing key* desconocida → se registra y se descarta sin romper el consumidor.
 
 ### US-145 – PLUS: patrón Outbox · jueves 3
-- [ ] Ventas (SQL Server): `IOutbox` guarda el evento con la misma conexión y transacción del cambio de la venta.
-- [ ] Productos (MongoDB): colección `outbox` dentro de la misma sesión y transacción.
-- [ ] `PublicadorOutbox` (`BackgroundService`): publica en orden, marca `FechaPublicacion`, cuenta intentos, sobrevive a RabbitMQ caído.
-- [ ] Prueba: con RabbitMQ detenido, registrar una venta → queda «Pendiente» con su evento en el outbox; al levantar RabbitMQ, la saga termina sola.
+- [x] Ventas (SQL Server): `IOutbox` guarda el evento con la misma conexión y transacción del cambio de la venta.
+- [x] Productos (MongoDB): colección `outbox` dentro de la misma sesión y transacción.
+- [x] `PublicadorOutbox` (`BackgroundService`): publica en orden, marca `FechaPublicacion`, cuenta intentos, sobrevive a RabbitMQ caído.
+- [x] Prueba: con RabbitMQ detenido, registrar una venta → queda «Pendiente» con su evento en el outbox; al levantar RabbitMQ, la saga termina sola.
 
 ### US-146 – PLUS: idempotencia · jueves 3 (puede pasar al viernes 4 por la mañana)
-- [ ] `MensajesProcesados` en Ventas (tabla) y Productos (colección con índice único), en la misma transacción que el cambio.
-- [ ] Prueba: publicar dos veces el mismo `venta.registrada` → el stock se descuenta una vez y sale un solo `stock.descontado`.
-- [ ] Verificar el `SolicitudId` del `POST api/ventas` (doble clic en «Guardar» → una sola venta).
+- [x] `MensajesProcesados` en Ventas (tabla) y Productos (colección con índice único), en la misma transacción que el cambio.
+- [x] Prueba: publicar dos veces el mismo `venta.registrada` → el stock se descuenta una vez y sale un solo `stock.descontado`.
+- [x] Verificar el `SolicitudId` del `POST api/ventas`: la BD lo garantiza (`UQ_Venta_SolicitudId`, probado); el caso de uso lo implementa Cesar en US-149 (ver `docs/avisos/US-146.md`) y el doble clic de punta a punta se prueba en US-147.
 
 ### US-147 – Saga de punta a punta y guion de demostración · viernes 4 (con Cesar y Josue)
-- [ ] Escenarios: venta correcta · stock insuficiente (rechazo) · anulación con restauración · mensaje duplicado · RabbitMQ caído (outbox) · Productos caído (el mensaje espera en la cola).
-- [ ] `docs/pruebas/saga_escenarios.md`: pasos, resultado esperado y qué mostrar en la consola de RabbitMQ, en cada BD, en `HistorialEstadoVenta` y en `movimientosStock`.
+- [ ] Escenarios: venta correcta · stock insuficiente (rechazo) · anulación con restauración · mensaje duplicado · RabbitMQ caído (outbox) · Productos caído (el mensaje espera en la cola) · doble clic en «Guardar» (mismo `SolicitudId` → una sola venta).
+- [x] `docs/pruebas/saga_escenarios.md`: pasos, resultado esperado y qué mostrar en la consola de RabbitMQ, en cada BD, en `HistorialEstadoVenta` y en `movimientosStock` (8 escenarios, con la historia que habilita cada uno y un registro de ejecuciones).
+- [x] `scripts/saga/estado-saga.ps1 -VentaId <id>`: venta, historial, outbox, mensajes procesados, stock, movimientos y colas en una pantalla (sin leer `.env`).
+- [ ] **Ejecutar el guion dos veces** con Cesar y Josue cuando US-148 a US-155 y US-175 estén en `develop`, y anotar el resultado en su tabla.
 
 ### US-166 – Bitácora de sagas y operaciones (verificación transversal) · sábado 5 · 10 pts
 - [ ] Recorrer con `admin` y `vendedor`: venta, rechazo, anulación y los CRUD existentes; consultar cada BD y comprobar que `UsuarioCreacionId`, `UsuarioModificacionId` y `UsuarioAnulacionId` tienen el **Id puro del usuario en el MS Usuarios** (no el `sub` ni un GUID), también en lo que hace la saga; `HistorialEstadoVenta` y `movimientosStock` completos.
@@ -404,7 +406,7 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 ### US-162 – Reporte 1: comprobante de la venta · viernes 4 · 7 pts
 - [ ] PDF generado por Reportes (ya no la página HTML): datos generales, detalle, total y total en literal, fecha y hora de generación y usuario que generó.
 - [ ] **Bug del docente:** el vendedor aparece con **iniciales o acrónimo** (`VendedorIniciales` de `comprobante-datos`).
-- [ ] Se abre automáticamente por `/Ventas/Comprobante/{id}` del Front (Gabriel lo invoca en US-157; Mauricio lo implementa con `IReportesApi`).
+- [ ] Se abre automáticamente al completarse la venta: el PDF lo genera Reportes (Mauricio); la página `/Ventas/Comprobante/{id}` del Front, que lo pide con `IReportesApi` y lo devuelve con `File(...)`, es de Gabriel (US-157).
 
 ### US-163 – Reporte 2: lista ordenada (2 microservicios) · viernes 4 · 5 pts
 - [ ] Ventas por cliente en un rango de fechas (Ventas + Clientes), ordenadas por monto o por nombre, sin contar las anuladas ni rechazadas.
@@ -451,6 +453,7 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 
 ### US-171 – Congelamiento y ensayo (Edson y Cesar) · lunes 7
 - [ ] Todo arranca desde cero con el `README`; `develop` → `main` con el tag `v5-sagas`.
+  - **Ojo (01/12):** el PR #104 (US-172) se mergeó por error en `main`. `develop` ya contiene todo lo de `main` (también el arreglo de #99), así que en el merge `develop` → `main` los conflictos que aparezcan se resuelven **tomando la versión de `develop`**. No reescribir la historia de `main`.
 - [ ] Ensayo: cada uno explica su parte en 3 minutos. Demo: venta, rechazo, anulación, outbox con RabbitMQ caído, circuito abierto.
 - [ ] Explicación de los Ids puros y la bitácora: cómo viaja `usuario_id` del token a la auditoría, a los eventos, a `HistorialEstadoVenta` y a `movimientosStock`.
 

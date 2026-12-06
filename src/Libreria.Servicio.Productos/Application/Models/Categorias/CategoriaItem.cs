@@ -1,14 +1,14 @@
 namespace Libreria.Servicio.Productos.Application.Models.Categorias;
 
 public sealed record CategoriaItem(
-    Guid PublicId,
+    string Id,
     string Codigo,
     string Nombre,
     string? Descripcion,
     string Ubicacion,
     bool Estado,
-    Guid? UsuarioCreacionId,
+    int UsuarioCreacionId,
     DateTime FechaCreacion,
-    Guid? UsuarioModificacionId,
+    int? UsuarioModificacionId,
     DateTime? FechaModificacion,
     bool TieneProductosActivos);

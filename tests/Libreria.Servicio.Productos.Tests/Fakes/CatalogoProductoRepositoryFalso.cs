@@ -38,40 +38,40 @@ public sealed class CatalogoProductoRepositoryFalso
     }
 
     public Task<Categoria?> ObtenerCategoriaActivaAsync(
-        Guid publicId)
+        string id)
     {
         var resultado = _categorias.FirstOrDefault(item =>
-            item.PublicId == publicId
+            item.Id == id
             && item.Estado);
 
         return Task.FromResult(resultado);
     }
 
     public Task<Marca?> ObtenerMarcaActivaAsync(
-        Guid publicId)
+        string id)
     {
         var resultado = _marcas.FirstOrDefault(item =>
-            item.PublicId == publicId
+            item.Id == id
             && item.Estado);
 
         return Task.FromResult(resultado);
     }
 
     public Task<bool> ExisteCategoriaActivaAsync(
-        Guid publicId)
+        string id)
     {
         return Task.FromResult(
             _categorias.Any(item =>
-                item.PublicId == publicId
+                item.Id == id
                 && item.Estado));
     }
 
     public Task<bool> ExisteMarcaActivaAsync(
-        Guid publicId)
+        string id)
     {
         return Task.FromResult(
             _marcas.Any(item =>
-                item.PublicId == publicId
+                item.Id == id
                 && item.Estado));
     }
 }

@@ -15,19 +15,19 @@ public sealed class MongoHistoricoCostoRepository
         _context = context;
     }
 
-    public async Task<Producto?> ObtenerProductoAsync(Guid publicId)
+    public async Task<Producto?> ObtenerProductoAsync(string id)
     {
         return await _context.Productos
-            .Find(producto => producto.PublicId == publicId)
+            .Find(producto => producto.Id == id)
             .FirstOrDefaultAsync();
     }
 
     public async Task<IReadOnlyList<HistoricoCosto>>
-        ObtenerHistoricoAsync(Guid productoPublicId)
+        ObtenerHistoricoAsync(string productoId)
     {
         var producto = await _context.Productos
             .Find(producto =>
-                producto.PublicId == productoPublicId)
+                producto.Id == productoId)
             .FirstOrDefaultAsync();
 
         if (producto is null)

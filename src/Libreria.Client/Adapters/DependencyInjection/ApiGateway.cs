@@ -21,7 +21,6 @@ public static class ApiGateway
     public const string NombreCliente = "ApiGateway";
     public const string BaseUrlClave = "Servicios:Gateway:BaseUrl";
     public const string TimeoutClave = "Servicios:TimeoutSeconds";
-    private const int TimeoutPorDefectoSegundos = 30;
 
     /// <summary>Registra el handler que agrega el token de Keycloak (Bearer) a cada llamada (US-125).</summary>
     public static IServiceCollection AddContextoUsuarioServicios(this IServiceCollection services)
@@ -32,20 +31,19 @@ public static class ApiGateway
         return services;
     }
 
-    /// <summary>El <c>HttpClient</c> «ApiGateway» que usan todos los adaptadores.</summary>
     public static IServiceCollection AddApiGateway(this IServiceCollection services, IConfiguration configuration)
     {
         var baseAddress = LeerUrlDelGateway(configuration);
-        var timeout = TimeSpan.FromSeconds(configuration.GetValue(TimeoutClave, TimeoutPorDefectoSegundos));
 
         services
             .AddHttpClient(NombreCliente, client =>
             {
                 client.BaseAddress = baseAddress;
-                client.Timeout = timeout;
+                client.Timeout = Timeout.InfiniteTimeSpan;
                 client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             })
-            .AddHttpMessageHandler<BearerTokenDelegatingHandler>();
+            .AddHttpMessageHandler<BearerTokenDelegatingHandler>()
+            .AddResilienciaHttp(configuration);
 
         return services;
     }
@@ -63,14 +61,13 @@ public static class ApiGateway
     public static IServiceCollection AddModuloUsuarios(this IServiceCollection services) =>
         services.AddScoped<IUsuariosApi, UsuariosApiAdapter>();
 
-    // Sprint final (US-142): proceso principal (saga) y reportes.
     public static IServiceCollection AddModuloVentas(this IServiceCollection services) =>
         services.AddScoped<IVentasApi, VentasApiAdapter>();
 
     public static IServiceCollection AddModuloReportes(this IServiceCollection services) =>
         services.AddScoped<IReportesApi, ReportesApiAdapter>();
 
-    private static Uri LeerUrlDelGateway(IConfiguration configuration)
+    private static Uri ReadGatewayUrl(IConfiguration configuration)
     {
         var baseUrl = configuration[BaseUrlClave];
         if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseAddress))

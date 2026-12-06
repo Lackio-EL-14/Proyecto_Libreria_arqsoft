@@ -2,8 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Libreria.Client.DTOs.Clientes;
 
-// Cuerpo del alta y la edición de clientes. Los mensajes son los mismos de ClienteValidator del
-// MS Clientes, que vuelve a validar todo (pruebas del 22/11, A4).
 public class ClienteInput
 {
     [Display(Name = "CI/NIT")]
@@ -22,20 +20,17 @@ public class ClienteInput
     public string? Correo { get; set; }
 }
 
-// Cliente tal como lo devuelve el MS Clientes (GET api/clientes y api/clientes/{publicId}).
-// La auditoría guarda el PublicId del usuario (sub del JWT).
 public record ClienteDetalleDto(
-    Guid PublicId,
+    int Id,
     string CiNit,
     string RazonSocial,
     string? Correo,
     bool Estado,
     DateTime FechaCreacion,
-    Guid? UsuarioCreacionId,
+    int? UsuarioCreacionId,
     DateTime? FechaModificacion,
-    Guid? UsuarioModificacionId);
+    int? UsuarioModificacionId);
 
-// Qué clientes lista la página: el MS distingue «sin enviar» (activos), false e «estado=» (todos).
 public enum EstadoFiltroClientes
 {
     Activos,
@@ -43,7 +38,6 @@ public enum EstadoFiltroClientes
     Todos
 }
 
-// Columnas por las que el MS sabe ordenar (lista cerrada del contrato).
 public enum OrdenClientes
 {
     RazonSocial,
@@ -58,5 +52,4 @@ public sealed record FiltroClientes(
     OrdenClientes Orden = OrdenClientes.RazonSocial,
     bool Descendente = false);
 
-// Cuerpo de PATCH api/clientes/{publicId}/estado.
 public sealed record CambioEstadoClienteDto(bool Activo);

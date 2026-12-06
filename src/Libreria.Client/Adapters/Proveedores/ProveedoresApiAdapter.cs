@@ -6,14 +6,15 @@ using static Libreria.Client.Clients.Common.ConsultaHttp;
 
 namespace Libreria.Client.Adapters.Proveedores;
 
-/// <summary>
-/// Patrón Adapter (US-140): adapta el `HttpClient` «ApiGateway» a la interfaz destino
-/// <see cref="IProveedoresApi"/>. Arma la URL, envía el token (handler de US-125) y traduce JSON,
-/// `ProblemDetails` y códigos HTTP a DTOs del Front y a mensajes para la UI.
-/// </summary>
 public sealed class ProveedoresApiAdapter : ApiClientBase, IProveedoresApi
 {
     private const string Ruta = "api/proveedores";
+
+    private static readonly Dictionary<EstadoFiltroProveedores, string> StateQueryParams = new()
+    {
+        [EstadoFiltroProveedores.Inactivos] = "estado=false",
+        [EstadoFiltroProveedores.Todos] = "estado="
+    };
 
     public ProveedoresApiAdapter(IHttpClientFactory fabrica)
         : base(fabrica.CreateClient(ApiGateway.NombreCliente), "Proveedores")
@@ -24,13 +25,13 @@ public sealed class ProveedoresApiAdapter : ApiClientBase, IProveedoresApi
         FiltroProveedores filtro,
         CancellationToken cancellationToken = default) =>
         await LeerAsync<List<ProveedorDetalleDto>>(
-            Ruta + ArmarConsulta(filtro),
+            Ruta + BuildQuery(filtro),
             cancellationToken) ?? [];
 
     public Task<ProveedorDetalleDto?> ObtenerProveedorAsync(
-        Guid publicId,
+        int id,
         CancellationToken cancellationToken = default) =>
-        LeerOpcionalAsync<ProveedorDetalleDto>($"{Ruta}/{publicId}", cancellationToken);
+        LeerOpcionalAsync<ProveedorDetalleDto>($"{Ruta}/{id}", cancellationToken);
 
     public Task<ResultadoApi> RegistrarProveedorAsync(
         ProveedorInput input,
@@ -38,39 +39,43 @@ public sealed class ProveedoresApiAdapter : ApiClientBase, IProveedoresApi
         EnviarPostAsync(Ruta, input, cancellationToken);
 
     public Task<ResultadoApi> ActualizarProveedorAsync(
-        Guid publicId,
+        int id,
         ProveedorInput input,
         CancellationToken cancellationToken = default) =>
-        EnviarPutAsync($"{Ruta}/{publicId}", input, cancellationToken);
+        EnviarPutAsync($"{Ruta}/{id}", input, cancellationToken);
 
     public Task<ResultadoApi> CambiarEstadoProveedorAsync(
-        Guid publicId,
+        int id,
         bool activo,
         CancellationToken cancellationToken = default) =>
         EnviarPatchAsync(
-            $"{Ruta}/{publicId}/estado",
+            $"{Ruta}/{id}/estado",
             new CambioEstadoProveedorDto(activo),
             cancellationToken);
 
-    private static string ArmarConsulta(FiltroProveedores filtro)
+    private static string BuildQuery(FiltroProveedores filtro)
     {
-        var consulta = Armar(
+        var query = Armar(
             ("busqueda", filtro.Busqueda),
-            ("orden", filtro.Orden == OrdenProveedores.RazonSocial ? null : filtro.Orden.ToString()),
-            ("descendente", filtro.Descendente ? Booleano(true) : null));
+            ("orden", FormatOrder(filtro.Orden)),
+            ("descendente", FormatDescending(filtro.Descendente)));
 
-        var estado = filtro.Estado switch
-        {
-            EstadoFiltroProveedores.Inactivos => "estado=false",
-            EstadoFiltroProveedores.Todos => "estado=",
-            _ => null
-        };
+        return AppendStateParam(query, StateQueryParams.GetValueOrDefault(filtro.Estado));
+    }
 
-        if (estado is null)
+    private static string? FormatOrder(OrdenProveedores orden) =>
+        orden == OrdenProveedores.RazonSocial ? null : orden.ToString();
+
+    private static string? FormatDescending(bool descendente) =>
+        descendente ? Booleano(true) : null;
+
+    private static string AppendStateParam(string query, string? stateParam)
+    {
+        if (stateParam is null)
         {
-            return consulta;
+            return query;
         }
 
-        return consulta.Length == 0 ? "?" + estado : consulta + "&" + estado;
+        return query.Length == 0 ? "?" + stateParam : query + "&" + stateParam;
     }
 }

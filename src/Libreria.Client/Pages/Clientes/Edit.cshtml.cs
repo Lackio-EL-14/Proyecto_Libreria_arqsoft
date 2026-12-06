@@ -1,6 +1,8 @@
+using System.Globalization;
 using Libreria.Client.Adapters.Clientes;
 using Libreria.Client.DTOs.Clientes;
 using Libreria.Client.DTOs.Common;
+using Libreria.Client.Seguridad;
 using Libreria.Client.Services.Auditoria;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -11,11 +13,13 @@ public class EditModel : PageModel
 {
     private readonly IClientesApi _clientes;
     private readonly IAuditoriaService _auditoria;
+    private readonly IUrlProtector _protector;
 
-    public EditModel(IClientesApi clientes, IAuditoriaService auditoria)
+    public EditModel(IClientesApi clientes, IAuditoriaService auditoria, IUrlProtector protector)
     {
         _clientes = clientes;
         _auditoria = auditoria;
+        _protector = protector;
     }
 
     [BindProperty]
@@ -23,9 +27,34 @@ public class EditModel : PageModel
 
     public AuditoriaRegistroDto? Auditoria { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(Guid id)
+    public async Task<IActionResult> OnGetAsync(string? id)
     {
-        var cliente = await _clientes.ObtenerClienteAsync(id);
+        if (TryDecryptId(id) is not int clientId)
+        {
+            return BadRequest();
+        }
+
+        return await LoadClientForEditAsync(clientId);
+    }
+
+    public async Task<IActionResult> OnPostAsync(string? id)
+    {
+        if (TryDecryptId(id) is not int clientId)
+        {
+            return BadRequest();
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return await MostrarConErroresAsync(clientId);
+        }
+
+        return await SubmitUpdateAsync(clientId);
+    }
+
+    private async Task<IActionResult> LoadClientForEditAsync(int clientId)
+    {
+        var cliente = await _clientes.ObtenerClienteAsync(clientId);
         if (cliente is null)
         {
             return NotFound();
@@ -42,15 +71,9 @@ public class EditModel : PageModel
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync(Guid id)
+    private async Task<IActionResult> SubmitUpdateAsync(int clientId)
     {
-        // Primero los mensajes del formulario (los mismos del MS); lo que pasa, lo valida el MS (Result).
-        if (!ModelState.IsValid)
-        {
-            return await MostrarConErroresAsync(id);
-        }
-
-        var resultado = await _clientes.ActualizarClienteAsync(id, Input);
+        var resultado = await _clientes.ActualizarClienteAsync(clientId, Input);
         if (resultado.NoEncontrado)
         {
             return NotFound();
@@ -59,16 +82,16 @@ public class EditModel : PageModel
         if (!resultado.Exitoso)
         {
             ModelState.AgregarErrores(resultado.Errores);
-            return await MostrarConErroresAsync(id);
+            return await MostrarConErroresAsync(clientId);
         }
 
         TempData["MensajeExito"] = "Cliente actualizado correctamente.";
         return RedirectToPage("./Index");
     }
 
-    private async Task<IActionResult> MostrarConErroresAsync(Guid id)
+    private async Task<IActionResult> MostrarConErroresAsync(int clientId)
     {
-        var cliente = await _clientes.ObtenerClienteAsync(id);
+        var cliente = await _clientes.ObtenerClienteAsync(clientId);
         if (cliente is not null)
         {
             await CargarAuditoriaAsync(cliente);
@@ -85,4 +108,19 @@ public class EditModel : PageModel
             cliente.UsuarioModificacionId,
             cliente.FechaModificacion);
     }
+
+    private int? TryDecryptId(string? protectedId)
+    {
+        if (string.IsNullOrWhiteSpace(protectedId))
+        {
+            return null;
+        }
+
+        return ParsePositiveInt(_protector.Descifrar(protectedId));
+    }
+
+    private static int? ParsePositiveInt(string? decrypted) =>
+        int.TryParse(decrypted, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id
+            : null;
 }

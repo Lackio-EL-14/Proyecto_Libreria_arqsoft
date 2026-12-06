@@ -1,7 +1,10 @@
 using System.Net;
+using System.Net.Http.Json;
 using Libreria.Servicio.Proveedores.Application.Models;
 using Libreria.Servicio.Proveedores.Application.Ports.Primary;
+using Libreria.Servicio.Proveedores.Application.Services;
 using Libreria.Servicio.Proveedores.Domain;
+using Libreria.Servicio.Proveedores.Infrastructure.Seguridad;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -9,7 +12,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Libreria.Servicio.Proveedores.Tests.Seguridad;
 
-/// <summary>US-126: el MS Proveedores valida el JWT de Keycloak y solo atiende al Administrador.</summary>
 public sealed class SeguridadJwtProveedoresTests : IClassFixture<SeguridadJwtProveedoresTests.Fabrica>
 {
     private readonly HttpClient _http;
@@ -27,7 +29,9 @@ public sealed class SeguridadJwtProveedoresTests : IClassFixture<SeguridadJwtPro
         { "vencido", TokensDePrueba.Vencido() },
         { "audiencia equivocada", TokensDePrueba.AudienciaEquivocada() },
         { "emisor equivocado", TokensDePrueba.EmisorEquivocado() },
-        { "sin sub", TokensDePrueba.Crear(Guid.Empty, "anonimo", ["Administrador"]) }
+        { "sin usuario_id", TokensDePrueba.SinUsuarioId() },
+        { "usuario_id cero", TokensDePrueba.ConUsuarioId(0) },
+        { "usuario_id no numerico", TokensDePrueba.ConUsuarioId("abc") }
     };
 
     [Theory]
@@ -40,6 +44,16 @@ public sealed class SeguridadJwtProveedoresTests : IClassFixture<SeguridadJwtPro
     }
 
     [Fact]
+    public async Task Token_without_usuario_id_returns_401_with_spanish_guidance()
+    {
+        using var respuesta = await GetAsync("api/proveedores", TokensDePrueba.SinUsuarioId());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
+        Assert.Equal(UsuarioNoIdentificadoException.Mensaje, problema!.Detail);
+    }
+
+    [Fact]
     public async Task Administrador_Lista_200()
     {
         using var respuesta = await GetAsync("api/proveedores", TokensDePrueba.Admin());
@@ -48,8 +62,26 @@ public sealed class SeguridadJwtProveedoresTests : IClassFixture<SeguridadJwtPro
     }
 
     [Theory]
+    [InlineData("api/proveedores/0")]
+    [InlineData("api/proveedores/-1")]
+    public async Task Non_positive_id_returns_400(string route)
+    {
+        using var respuesta = await GetAsync(route, TokensDePrueba.Admin());
+
+        Assert.Equal(HttpStatusCode.BadRequest, respuesta.StatusCode);
+    }
+
+    [Fact]
+    public async Task Non_integer_id_returns_404()
+    {
+        using var respuesta = await GetAsync("api/proveedores/no-es-entero", TokensDePrueba.Admin());
+
+        Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
+    }
+
+    [Theory]
     [InlineData("api/proveedores")]
-    [InlineData("api/proveedores/f0000000-0000-0000-0000-000000000001")]
+    [InlineData("api/proveedores/1")]
     public async Task Vendedor_Responde403(string ruta)
     {
         using var respuesta = await GetAsync(ruta, TokensDePrueba.Vendedor());
@@ -84,7 +116,8 @@ public sealed class SeguridadJwtProveedoresTests : IClassFixture<SeguridadJwtPro
         return _http.SendAsync(solicitud);
     }
 
-    /// <summary>MS Proveedores real (Program.cs, controlador y seguridad) con el servicio reemplazado.</summary>
+    private sealed record Problema(int Status, string Title, string? Detail);
+
     public sealed class Fabrica : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -104,9 +137,13 @@ public sealed class SeguridadJwtProveedoresTests : IClassFixture<SeguridadJwtPro
         public Task<IReadOnlyList<ProveedorDetalle>> ListarAsync(FiltroProveedores filtro) =>
             Task.FromResult<IReadOnlyList<ProveedorDetalle>>([]);
 
-        public Task<Result<ProveedorDetalle>> ObtenerAsync(Guid publicId) => throw new NotSupportedException();
+        public Task<Result<ProveedorDetalle>> ObtenerAsync(int id) =>
+            Task.FromResult(id <= 0
+                ? Result<ProveedorDetalle>.Fallo(Result.Validacion(nameof(id), ProveedorService.MensajeIdInvalido))
+                : Result<ProveedorDetalle>.Fallo(Result.NoEncontrado(ProveedorService.MensajeNoEncontrado)));
+
         public Task<Result<ProveedorDetalle>> RegistrarAsync(ProveedorInput input) => throw new NotSupportedException();
-        public Task<Result<ProveedorDetalle>> ActualizarAsync(Guid publicId, ProveedorInput input) => throw new NotSupportedException();
-        public Task<Result> CambiarEstadoAsync(Guid publicId, bool activo) => throw new NotSupportedException();
+        public Task<Result<ProveedorDetalle>> ActualizarAsync(int id, ProveedorInput input) => throw new NotSupportedException();
+        public Task<Result> CambiarEstadoAsync(int id, bool activo) => throw new NotSupportedException();
     }
 }

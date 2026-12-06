@@ -1,14 +1,14 @@
 namespace Libreria.Servicio.Productos.Application.Models.Productos;
 
 public sealed record ProductoListItem(
-    Guid PublicId,
+    string Id,
     string Nombre,
     int Stock,
     decimal PrecioVenta,
     decimal CostoAdquisicionActual,
-    Guid CategoriaPublicId,
+    string CategoriaId,
     string Categoria,
-    Guid MarcaPublicId,
+    string MarcaId,
     string Marca,
     bool EsPerecedero,
     bool Estado);

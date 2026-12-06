@@ -20,13 +20,13 @@ public sealed class HistoricoController : ControllerBase
         _obtener = obtener;
     }
 
-    [HttpGet("{productoPublicId:guid}")]
+    [HttpGet("{productoId}")]
     public async Task<IActionResult> Obtener(
-        Guid productoPublicId)
+        string productoId)
     {
         var resultado =
             await _obtener.EjecutarAsync(
-                productoPublicId);
+                productoId);
 
         return resultado.AActionResult(Ok);
     }

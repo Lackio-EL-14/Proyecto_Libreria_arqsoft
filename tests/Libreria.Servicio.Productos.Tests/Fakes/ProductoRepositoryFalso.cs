@@ -13,6 +13,37 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
         _productos.Add(producto);
     }
 
+    public Task<IReadOnlyList<Producto>> BuscarDisponiblesAsync(
+        string termino)
+    {
+        IEnumerable<Producto> consulta = _productos.Where(
+            producto => producto.Estado && producto.Stock > 0);
+
+        if (!string.IsNullOrWhiteSpace(termino))
+        {
+            consulta = consulta.Where(producto =>
+                producto.Nombre.Contains(
+                    termino,
+                    StringComparison.OrdinalIgnoreCase));
+        }
+
+        return Task.FromResult<IReadOnlyList<Producto>>(
+            consulta
+                .OrderBy(producto => producto.Nombre, StringComparer.Ordinal)
+                .ToList());
+    }
+
+    public Task<IReadOnlyList<Producto>> ObtenerPorIdsAsync(
+        IReadOnlyCollection<string> ids)
+    {
+        var identificadores = ids.ToHashSet(StringComparer.Ordinal);
+
+        return Task.FromResult<IReadOnlyList<Producto>>(
+            _productos
+                .Where(producto => identificadores.Contains(producto.Id))
+                .ToList());
+    }
+
     public Task<IReadOnlyList<Producto>> ObtenerActivasAsync(
         string? busqueda = null)
     {
@@ -34,20 +65,20 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
             consulta.ToList());
     }
 
-    public Task<Producto?> ObtenerPorPublicIdAsync(
-        Guid publicId,
+    public Task<Producto?> ObtenerPorIdAsync(
+        string id,
         bool estadoEsperado)
     {
         return Task.FromResult(
             _productos.FirstOrDefault(producto =>
-                producto.PublicId == publicId
+                producto.Id == id
                 && producto.Estado == estadoEsperado));
     }
 
     public Task CrearAsync(Producto entidad)
     {
-        if (entidad.PublicId == Guid.Empty)
-            entidad.PublicId = Guid.NewGuid();
+        if (string.IsNullOrEmpty(entidad.Id))
+            entidad.Id = MongoDB.Bson.ObjectId.GenerateNewId().ToString();
 
         entidad.Estado = true;
 
@@ -65,11 +96,11 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
     }
 
     public Task<bool> CambiarEstadoAsync(
-        Guid publicId,
+        string id,
         bool nuevoEstado)
     {
         var producto = _productos.FirstOrDefault(
-            item => item.PublicId == publicId);
+            item => item.Id == id);
 
         if (producto is null)
             return Task.FromResult(false);
@@ -81,7 +112,7 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
     public Task<bool> ExisteValorAsync(
         string campo,
         string valor,
-        Guid? excluirPublicId = null)
+        string? excluirId = null)
     {
         if (!string.Equals(
                 campo,
@@ -92,8 +123,8 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
         }
 
         var existe = _productos.Any(producto =>
-            (!excluirPublicId.HasValue
-                || producto.PublicId != excluirPublicId.Value)
+            (excluirId is null
+                || producto.Id != excluirId)
             && string.Equals(
                 producto.Nombre,
                 valor,
@@ -102,18 +133,18 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
         return Task.FromResult(existe);
     }
 
-    public Task<bool> TieneRelacionesAsync(Guid publicId)
+    public Task<bool> TieneRelacionesAsync(string id)
     {
         return Task.FromResult(false);
     }
 
     public Task ActualizarCategoriaEmbebidaAsync(
-        Guid categoriaPublicId,
+        string categoriaId,
         string nuevoNombre)
     {
         foreach (var producto in _productos.Where(producto =>
-                    producto.Categoria.PublicId
-                        == categoriaPublicId))
+                    producto.Categoria.Id
+                        == categoriaId))
         {
             producto.Categoria.Nombre = nuevoNombre;
         }
@@ -122,12 +153,12 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
     }
 
     public Task ActualizarMarcaEmbebidaAsync(
-        Guid marcaPublicId,
+        string marcaId,
         string nuevoNombre)
     {
         foreach (var producto in _productos.Where(producto =>
-                    producto.Marca.PublicId
-                        == marcaPublicId))
+                    producto.Marca.Id
+                        == marcaId))
         {
             producto.Marca.Nombre = nuevoNombre;
         }
@@ -137,8 +168,8 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
 
     public Task<IReadOnlyList<Producto>> ObtenerFiltradasAsync(
         string? busqueda,
-        Guid? categoriaPublicId,
-        Guid? marcaPublicId,
+        string? categoriaId,
+        string? marcaId,
         bool? estado,
         OrdenProductos orden = OrdenProductos.Nombre,
         bool descendente = false)
@@ -165,18 +196,18 @@ public sealed class ProductoRepositoryFalso : IProductoRepository
                     ?? false));
         }
 
-        if (categoriaPublicId.HasValue)
+        if (categoriaId is not null)
         {
             consulta = consulta.Where(producto =>
-                producto.Categoria.PublicId
-                    == categoriaPublicId.Value);
+                producto.Categoria.Id
+                    == categoriaId);
         }
 
-        if (marcaPublicId.HasValue)
+        if (marcaId is not null)
         {
             consulta = consulta.Where(producto =>
-                producto.Marca.PublicId
-                    == marcaPublicId.Value);
+                producto.Marca.Id
+                    == marcaId);
         }
 
         Func<Producto, object> campo = orden switch
