@@ -1,0 +1,44 @@
+using Libreria.Servicio.Reportes.Application.UseCases.Reportes;
+using Libreria.Servicio.Reportes.Domain;
+using Libreria.Servicio.Reportes.Domain.Reportes;
+using Libreria.Servicio.Reportes.Application.Abstractions;
+
+namespace Libreria.Servicio.Reportes.Application.Facades;
+
+/// <summary>Fachada de entrada a los casos de uso de Reportes.</summary>
+public sealed class ReporteFacade(
+    ObtenerComprobanteReporteUseCase comprobante,
+    ObtenerVentasPorClienteUseCase ventasPorCliente,
+    ObtenerVentasPorCategoriaUseCase ventasPorCategoria,
+    IUsuarioActual usuarioActual,
+    IReportePdfGenerator generadorPdf)
+{
+    public Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken ct) =>
+        comprobante.EjecutarAsync(ventaId, ct);
+
+    public Task<Result<IReadOnlyList<VentaReporte>>> ObtenerVentasPorClienteAsync(
+        DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCliente.EjecutarAsync(desde, hasta, ct);
+
+    public Task<Result<IReadOnlyList<VentaReporte>>> ObtenerVentasPorCategoriaAsync(
+        DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCategoria.EjecutarAsync(desde, hasta, ct);
+
+    public Result<byte[]> GenerarPdf(
+        string titulo,
+        IReadOnlyList<string> columnas,
+        IReadOnlyList<IReadOnlyList<object?>> filas,
+        IReadOnlyList<string>? resumen = null,
+        byte[]? grafico = null)
+    {
+        if (usuarioActual.UsuarioId is not > 0 || string.IsNullOrWhiteSpace(usuarioActual.NombreUsuario))
+            return Result<byte[]>.Error("No se pudo identificar al usuario que genera el reporte.");
+
+        var documento = new DocumentoReporte(
+            titulo,
+            usuarioActual.NombreUsuario,
+            DateTimeOffset.UtcNow,
+            columnas,
+            filas,
+            resumen);
+        return generadorPdf.Generar(documento, grafico);
+    }
+}
