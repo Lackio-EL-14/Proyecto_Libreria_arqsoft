@@ -8,8 +8,19 @@ public sealed class ObtenerComprobanteReporteUseCase(IVentasReportesApi ventas)
 {
     public Task<Result<ComprobanteReporte>> EjecutarAsync(int ventaId, CancellationToken ct) =>
         ventaId > 0
-            ? ventas.ObtenerComprobanteAsync(ventaId, ct)
+            ? ValidarEstadoAsync(ventaId, ct)
             : Task.FromResult(Result<ComprobanteReporte>.Error("El Id de la venta debe ser mayor a cero."));
+
+    private async Task<Result<ComprobanteReporte>> ValidarEstadoAsync(int ventaId, CancellationToken ct)
+    {
+        var resultado = await ventas.ObtenerComprobanteAsync(ventaId, ct);
+        if (resultado.IsError) return resultado;
+        return resultado.Valor.Estado is "Completada" or "Anulada"
+            ? resultado
+            : Result<ComprobanteReporte>.Fallo(Result.Conflicto(
+                nameof(ComprobanteReporte.Estado),
+                "El comprobante solo está disponible para ventas completadas o anuladas."));
+    }
 }
 
 public sealed class ObtenerVentasPorClienteUseCase(IVentasReportesApi ventas, IClientesReportesApi clientes)

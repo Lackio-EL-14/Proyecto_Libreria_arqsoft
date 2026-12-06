@@ -16,6 +16,22 @@ public sealed class ReporteFacade(
     public Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken ct) =>
         comprobante.EjecutarAsync(ventaId, ct);
 
+    public Result<byte[]> GenerarComprobante(ComprobanteReporte comprobante)
+    {
+        var filas = comprobante.Lineas.Select(linea => (IReadOnlyList<object?>)[
+            linea.Cantidad, linea.Descripcion, linea.PrecioUnitario, linea.Importe]).ToArray();
+        var resumen = new[]
+        {
+            $"Venta N.º {comprobante.Id} · Fecha: {comprobante.Fecha:dd/MM/yyyy HH:mm}",
+            $"Cliente: {comprobante.ClienteRazonSocial} · CI/NIT: {comprobante.ClienteCiNit}",
+            $"Vendedor: {comprobante.VendedorIniciales}",
+            $"Estado: {comprobante.Estado}",
+            $"TOTAL: Bs {comprobante.Total:N2}",
+            $"Total en literal: {ImporteEnLiteral.Convertir(comprobante.Total)}"
+        };
+        return GenerarPdf("Comprobante de venta", ["Cant.", "Producto", "Precio (Bs)", "Subtotal (Bs)"], filas, resumen);
+    }
+
     public Task<Result<IReadOnlyList<VentaReporte>>> ObtenerVentasPorClienteAsync(
         DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCliente.EjecutarAsync(desde, hasta, ct);
 
