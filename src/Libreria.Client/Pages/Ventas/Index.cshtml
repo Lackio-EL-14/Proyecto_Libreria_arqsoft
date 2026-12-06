@@ -146,6 +146,10 @@ else
                                 {
                                     <a href="@urlComprobante" target="_blank" rel="noopener" class="btn-table">Comprobante</a>
                                 }
+                                @if (Model.PuedeAnular(venta))
+                                {
+                                    <button type="button" class="btn-table btn-table--danger" data-anular-trigger data-venta-id="@idProtegido" data-venta-numero="@venta.Id" data-venta-cliente="@venta.ClienteRazonSocial" data-venta-total="Bs. @venta.Total.ToString("N2", CultureInfo.InvariantCulture)">Anular</button>
+                                }
                             </div>
                         </td>
                     </tr>
@@ -156,6 +160,10 @@ else
 }
 
 <partial name="_VentaDetalleModal" model="Model.EsAdministrador" />
+@if (Model.EsAdministrador)
+{
+    <partial name="_VentaAnulacionModal" model="Model" />
+}
 
 @section Scripts {
     <script src="~/js/ventas-index.js" asp-append-version="true"></script>

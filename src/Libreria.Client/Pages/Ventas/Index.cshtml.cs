@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Libreria.Client.Adapters.Usuarios;
 using Libreria.Client.Adapters.Ventas;
+using Libreria.Client.DTOs.Common;
 using Libreria.Client.DTOs.Usuarios;
 using Libreria.Client.DTOs.Ventas;
 using Libreria.Client.Formato;
@@ -10,9 +12,11 @@ using Microsoft.AspNetCore.Mvc.RazorPages;
 
 namespace Libreria.Client.Pages.Ventas;
 
-public sealed class IndexModel : PageModel
+public sealed partial class IndexModel : PageModel
 {
     private const string UnknownUserLabel = "Usuario no disponible";
+    private const int MinAnnulmentReasonLength = 10;
+    private const int MaxAnnulmentReasonLength = 250;
 
     private static readonly Dictionary<string, string> StateBadgeClasses = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -68,6 +72,10 @@ public sealed class IndexModel : PageModel
     public bool PuedeVerComprobante(VentaResumenDto venta) =>
         string.Equals(venta.Estado, EstadosVenta.Completada, StringComparison.OrdinalIgnoreCase)
         || string.Equals(venta.Estado, EstadosVenta.Anulada, StringComparison.OrdinalIgnoreCase);
+
+    public bool PuedeAnular(VentaResumenDto venta) =>
+        EsAdministrador
+        && string.Equals(venta.Estado, EstadosVenta.Completada, StringComparison.OrdinalIgnoreCase);
 
     public Dictionary<string, string?> RutaActual() => new()
     {
@@ -126,6 +134,69 @@ public sealed class IndexModel : PageModel
 
         return await LoadSaleStateAsync(ventaId, ct);
     }
+
+    public async Task<IActionResult> OnPostAnularAsync(string? id, string? motivo, CancellationToken ct)
+    {
+        if (!EsAdministrador)
+        {
+            return Forbid();
+        }
+
+        if (TryDecryptId(id) is not int ventaId)
+        {
+            return BadRequest();
+        }
+
+        return await ProcessAnnulmentAsync(ventaId, motivo, ct);
+    }
+
+    private async Task<IActionResult> ProcessAnnulmentAsync(int ventaId, string? motivo, CancellationToken ct)
+    {
+        var normalizedReason = NormalizeReason(motivo);
+        if (!IsValidReasonLength(normalizedReason))
+        {
+            TempData["MensajeError"] = "El motivo de anulación debe tener entre 10 y 250 caracteres.";
+            return RedirectToPage("./Index", RutaActual());
+        }
+
+        return await SendAnnulmentRequestAsync(ventaId, normalizedReason, ct);
+    }
+
+    private async Task<IActionResult> SendAnnulmentRequestAsync(int ventaId, string reason, CancellationToken ct)
+    {
+        var resultado = await _ventas.AnularVentaAsync(ventaId, new AnularVentaInput(reason), ct);
+        ApplyAnnulmentOutcome(resultado);
+        return RedirectToPage("./Index", RutaActual());
+    }
+
+    private void ApplyAnnulmentOutcome(ResultadoApi resultado)
+    {
+        if (resultado.Exitoso)
+        {
+            TempData["MensajeExito"] = "Solicitud de anulación enviada. Procesando la restauración de stock...";
+        }
+        else if (resultado.NoEncontrado)
+        {
+            TempData["MensajeError"] = "La venta especificada no existe.";
+        }
+        else
+        {
+            TempData["MensajeError"] = ResolveFirstError(resultado);
+        }
+    }
+
+    private static string ResolveFirstError(ResultadoApi resultado) =>
+        resultado.Errores.Values.FirstOrDefault()
+        ?? "No se pudo solicitar la anulación de la venta. Intente nuevamente.";
+
+    private static string NormalizeReason(string? reason) =>
+        string.IsNullOrWhiteSpace(reason) ? string.Empty : WhitespaceRegex().Replace(reason.Trim(), " ");
+
+    private static bool IsValidReasonLength(string reason) =>
+        reason.Length >= MinAnnulmentReasonLength && reason.Length <= MaxAnnulmentReasonLength;
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespaceRegex();
 
     private async Task<IActionResult> LoadEnrichedDetailAsync(int ventaId, CancellationToken ct)
     {
