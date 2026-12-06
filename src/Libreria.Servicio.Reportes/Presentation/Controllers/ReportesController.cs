@@ -1,4 +1,5 @@
 using Libreria.Servicio.Reportes.Application.Facades;
+using Libreria.Servicio.Reportes.Domain;
 using Libreria.Servicio.Reportes.Infrastructure.Seguridad;
 using Libreria.Servicio.Reportes.Presentation.Comun;
 using Microsoft.AspNetCore.Authorization;
@@ -19,5 +20,20 @@ public sealed class ReportesController(ReporteFacade reportes) : ControllerBase
 
         var pdf = reportes.GenerarComprobante(datos.Valor);
         return pdf.AActionResult(bytes => File(bytes, "application/pdf", $"comprobante-venta-{ventaId}.pdf"));
+    }
+
+    [HttpGet("ventas-por-cliente")]
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    public async Task<IActionResult> ObtenerVentasPorCliente(
+        [FromQuery] DateOnly? desde, [FromQuery] DateOnly? hasta,
+        [FromQuery] string orden = "Monto", [FromQuery] bool descendente = true,
+        CancellationToken ct = default)
+    {
+        if (desde is null || hasta is null)
+            return Result.Error("Debe indicar las fechas desde y hasta.").AProblemDetails();
+        var datos = await reportes.ObtenerVentasPorClienteAsync(desde.Value, hasta.Value, orden, descendente, ct);
+        if (datos.IsError) return datos.AProblemDetails();
+        var pdf = reportes.GenerarVentasPorCliente(datos.Valor);
+        return pdf.AActionResult(bytes => File(bytes, "application/pdf", "ventas-por-cliente.pdf"));
     }
 }

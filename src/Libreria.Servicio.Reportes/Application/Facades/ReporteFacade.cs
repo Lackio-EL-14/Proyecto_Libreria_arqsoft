@@ -32,8 +32,14 @@ public sealed class ReporteFacade(
         return GenerarPdf("Comprobante de venta", ["Cant.", "Producto", "Precio (Bs)", "Subtotal (Bs)"], filas, resumen);
     }
 
-    public Task<Result<IReadOnlyList<VentaReporte>>> ObtenerVentasPorClienteAsync(
-        DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCliente.EjecutarAsync(desde, hasta, ct);
+    public Task<Result<IReadOnlyList<VentasPorClienteReporte>>> ObtenerVentasPorClienteAsync(
+        DateOnly desde, DateOnly hasta, string orden, bool descendente, CancellationToken ct) =>
+        ventasPorCliente.EjecutarAsync(desde, hasta, orden, descendente, ct);
+
+    public Result<byte[]> GenerarVentasPorCliente(IReadOnlyList<VentasPorClienteReporte> filas) =>
+        GenerarPdf("Ventas por cliente", ["Cliente", "Monto total (Bs)"],
+            filas.Select(f => (IReadOnlyList<object?>)[f.Cliente, f.Monto]).ToArray(),
+            [$"Clientes con ventas: {filas.Count}"]);
 
     public Task<Result<IReadOnlyList<VentaReporte>>> ObtenerVentasPorCategoriaAsync(
         DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCategoria.EjecutarAsync(desde, hasta, ct);

@@ -76,7 +76,7 @@ public sealed class ClientesReportesHttpAdapter(HttpClient http) : IClientesRepo
     {
         try
         {
-            using var respuesta = await http.GetAsync("api/clientes?orden=razonSocial", ct);
+            using var respuesta = await http.GetAsync("api/clientes?orden=RazonSocial&descendente=false", ct);
             return await RespuestaDependencia.LeerAsync<IReadOnlyList<ClienteReporte>>(respuesta, ct);
         }
         catch (Exception ex) when (VentasReportesHttpAdapter.EsFallaDeServicio(ex, ct))

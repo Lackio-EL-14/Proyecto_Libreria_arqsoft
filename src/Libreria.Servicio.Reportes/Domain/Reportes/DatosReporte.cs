@@ -16,6 +16,7 @@ public sealed record VentaReporte(
 public sealed record ClienteReporte(int Id, string CiNit, string RazonSocial);
 
 public sealed record ProductoReporte(string Id, string Nombre, string? Categoria);
+public sealed record VentasPorClienteReporte(int ClienteId, string Cliente, decimal Monto);
 
 public sealed record DocumentoReporte(
     string Titulo,

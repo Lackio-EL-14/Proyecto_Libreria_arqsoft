@@ -25,19 +25,31 @@ public sealed class ObtenerComprobanteReporteUseCase(IVentasReportesApi ventas)
 
 public sealed class ObtenerVentasPorClienteUseCase(IVentasReportesApi ventas, IClientesReportesApi clientes)
 {
-    public async Task<Result<IReadOnlyList<VentaReporte>>> EjecutarAsync(
-        DateOnly desde, DateOnly hasta, CancellationToken ct)
+    public async Task<Result<IReadOnlyList<VentasPorClienteReporte>>> EjecutarAsync(
+        DateOnly desde, DateOnly hasta, string orden, bool descendente, CancellationToken ct)
     {
         if (hasta < desde)
-            return Result<IReadOnlyList<VentaReporte>>.Error("La fecha hasta no puede ser anterior a desde.");
+            return Result<IReadOnlyList<VentasPorClienteReporte>>.Error("La fecha hasta no puede ser anterior a desde.");
+        if (orden is not ("Monto" or "Nombre"))
+            return Result<IReadOnlyList<VentasPorClienteReporte>>.Error("El orden debe ser Monto o Nombre.");
 
         var ventasResult = await ventas.ListarAsync(desde, hasta, ct);
-        if (ventasResult.IsError) return Result<IReadOnlyList<VentaReporte>>.Fallo(ventasResult);
+        if (ventasResult.IsError) return Result<IReadOnlyList<VentasPorClienteReporte>>.Fallo(ventasResult);
         var clientesResult = await clientes.ListarAsync(ct);
-        if (clientesResult.IsError) return Result<IReadOnlyList<VentaReporte>>.Fallo(clientesResult);
+        if (clientesResult.IsError) return Result<IReadOnlyList<VentasPorClienteReporte>>.Fallo(clientesResult);
 
-        return Result<IReadOnlyList<VentaReporte>>.Success(
-            ventasResult.Valor.Where(v => !EsVentaExcluida(v.Estado)).ToArray());
+        var nombres = clientesResult.Valor.ToDictionary(c => c.Id, c => c.RazonSocial);
+        var filas = ventasResult.Valor.Where(v => !EsVentaExcluida(v.Estado))
+            .GroupBy(v => v.ClienteId)
+            .Select(grupo => new VentasPorClienteReporte(
+                grupo.Key,
+                nombres.GetValueOrDefault(grupo.Key) ?? grupo.First().ClienteRazonSocial,
+                grupo.Sum(v => v.Total)))
+            .ToArray();
+        var ordenadas = orden == "Monto"
+            ? descendente ? filas.OrderByDescending(f => f.Monto).ThenBy(f => f.Cliente) : filas.OrderBy(f => f.Monto).ThenBy(f => f.Cliente)
+            : descendente ? filas.OrderByDescending(f => f.Cliente) : filas.OrderBy(f => f.Cliente);
+        return Result<IReadOnlyList<VentasPorClienteReporte>>.Success(ordenadas.ToArray());
     }
 
     private static bool EsVentaExcluida(string estado) =>
