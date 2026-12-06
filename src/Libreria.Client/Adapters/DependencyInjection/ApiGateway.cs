@@ -10,12 +10,19 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Libreria.Client.Adapters.DependencyInjection;
 
+/// <summary>
+/// Registro del patrón Adapter (US-140). Un solo <c>HttpClient</c> con nombre «ApiGateway»
+/// (<see cref="IHttpClientFactory"/>) apunta a la única URL del Front, <c>Servicios:Gateway:BaseUrl</c>
+/// (sección 6.1); el gateway enruta cada <c>api/&lt;recurso&gt;</c> a su microservicio.
+/// Cada adaptador se registra detrás de su interfaz destino: las páginas dependen solo de ella.
+/// </summary>
 public static class ApiGateway
 {
     public const string NombreCliente = "ApiGateway";
     public const string BaseUrlClave = "Servicios:Gateway:BaseUrl";
     public const string TimeoutClave = "Servicios:TimeoutSeconds";
 
+    /// <summary>Registra el handler que agrega el token de Keycloak (Bearer) a cada llamada (US-125).</summary>
     public static IServiceCollection AddContextoUsuarioServicios(this IServiceCollection services)
     {
         services.AddHttpContextAccessor();
@@ -26,7 +33,7 @@ public static class ApiGateway
 
     public static IServiceCollection AddApiGateway(this IServiceCollection services, IConfiguration configuration)
     {
-        var baseAddress = ReadGatewayUrl(configuration);
+        var baseAddress = LeerUrlDelGateway(configuration);
 
         services
             .AddHttpClient(NombreCliente, client =>
@@ -41,6 +48,7 @@ public static class ApiGateway
         return services;
     }
 
+    // Un adaptador por API consumida desde el Front.
     public static IServiceCollection AddModuloClientes(this IServiceCollection services) =>
         services.AddScoped<IClientesApi, ClientesApiAdapter>();
 
@@ -67,6 +75,7 @@ public static class ApiGateway
             throw new InvalidOperationException($"Falta configurar {BaseUrlClave} con una URL absoluta.");
         }
 
+        // Con "/" final, las rutas relativas ("api/...") se suman a la base sin perder segmentos.
         return new Uri(baseAddress.AbsoluteUri.TrimEnd('/') + "/");
     }
 }

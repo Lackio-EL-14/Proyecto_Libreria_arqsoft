@@ -1,4 +1,10 @@
 using Libreria.Servicio.Reportes.Application.Abstractions;
+using Libreria.Servicio.Reportes.Application.Facades;
+using Libreria.Servicio.Reportes.Application.UseCases.Reportes;
+using Libreria.Servicio.Reportes.Infrastructure.Charts;
+using Libreria.Servicio.Reportes.Infrastructure.Export;
+using Libreria.Servicio.Reportes.Infrastructure.Http;
+using Libreria.Servicio.Reportes.Infrastructure.Resiliencia;
 using Libreria.Servicio.Reportes.Infrastructure.Seguridad;
 using Libreria.Servicio.Reportes.Presentation.Comun;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -24,6 +30,27 @@ builder.Services.AddExceptionHandler<ManejadorExcepciones>();
 // 3. Usuario que genera el reporte: sale del claim usuario_id del JWT.
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IUsuarioActual, UsuarioActualDesdeToken>();
+
+// Adaptadores HTTP (los tres servicios conservan su Id puro) y generación común del PDF.
+builder.Services.AddTransient<ReenviarAutorizacionHandler>();
+builder.Services.AddHttpClient<IVentasReportesApi, VentasReportesHttpAdapter>(cliente =>
+        cliente.BaseAddress = new Uri(builder.Configuration["Servicios:Ventas"]!))
+    .AddHttpMessageHandler<ReenviarAutorizacionHandler>()
+    .AddResilienciaHttp(builder.Configuration);
+builder.Services.AddHttpClient<IClientesReportesApi, ClientesReportesHttpAdapter>(cliente =>
+        cliente.BaseAddress = new Uri(builder.Configuration["Servicios:Clientes"]!))
+    .AddHttpMessageHandler<ReenviarAutorizacionHandler>()
+    .AddResilienciaHttp(builder.Configuration);
+builder.Services.AddHttpClient<IProductosReportesApi, ProductosReportesHttpAdapter>(cliente =>
+        cliente.BaseAddress = new Uri(builder.Configuration["Servicios:Productos"]!))
+    .AddHttpMessageHandler<ReenviarAutorizacionHandler>()
+    .AddResilienciaHttp(builder.Configuration);
+builder.Services.AddSingleton<IReportePdfGenerator, ReportePdfGenerator>();
+builder.Services.AddSingleton<IReportChartRenderer, ScottPlotChartRenderer>();
+builder.Services.AddScoped<ObtenerComprobanteReporteUseCase>();
+builder.Services.AddScoped<ObtenerVentasPorClienteUseCase>();
+builder.Services.AddScoped<ObtenerVentasPorCategoriaUseCase>();
+builder.Services.AddScoped<ReporteFacade>();
 
 // Detrás del gateway: YARP envía X-Forwarded-*.
 builder.Services.Configure<ForwardedHeadersOptions>(opciones =>
