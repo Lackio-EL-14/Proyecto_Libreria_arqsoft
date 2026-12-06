@@ -1,10 +1,16 @@
 (() => {
     const POLL_INTERVAL_MS = 2000;
     const POLL_MAX_ATTEMPTS = 10;
+    const MIN_REASON_LENGTH = 10;
+    const MAX_REASON_LENGTH = 250;
 
     function formatCurrency(value) {
         const number = Number(value ?? 0);
         return `Bs. ${number.toFixed(2)}`;
+    }
+
+    function normalizeText(value) {
+        return (value || "").trim().replace(/\s+/g, " ");
     }
 
     function setHidden(element, hidden) {
@@ -160,6 +166,62 @@
         }
     }
 
+    function resolveAnnulmentElements() {
+        const dialog = document.getElementById("venta-anulacion-modal");
+        const idField = document.getElementById("anulacion-venta-id");
+        const reasonField = document.getElementById("anulacion-motivo");
+        return dialog && idField && reasonField ? { dialog, idField, reasonField } : null;
+    }
+
+    function openAnnulmentModal(trigger) {
+        const elements = resolveAnnulmentElements();
+        if (!elements) {
+            return;
+        }
+
+        elements.idField.value = trigger.dataset.ventaId || "";
+        setText(
+            "anulacion-venta-resumen",
+            `#${trigger.dataset.ventaNumero} · ${trigger.dataset.ventaCliente} (${trigger.dataset.ventaTotal})`);
+        elements.reasonField.value = "";
+        setText("anulacion-motivo-contador", `0 / ${MAX_REASON_LENGTH}`);
+        setHidden(document.getElementById("anulacion-motivo-error"), true);
+        openDialog(elements.dialog);
+        elements.reasonField.focus();
+    }
+
+    function isValidReasonLength(length) {
+        return length >= MIN_REASON_LENGTH && length <= MAX_REASON_LENGTH;
+    }
+
+    function wireAnnulmentForm() {
+        const form = document.getElementById("venta-anulacion-form");
+        const reasonField = document.getElementById("anulacion-motivo");
+        const errorBox = document.getElementById("anulacion-motivo-error");
+        if (!form || !reasonField) {
+            return;
+        }
+
+        reasonField.addEventListener("input", () => {
+            const length = normalizeText(reasonField.value).length;
+            setText("anulacion-motivo-contador", `${length} / ${MAX_REASON_LENGTH}`);
+            if (isValidReasonLength(length)) {
+                setHidden(errorBox, true);
+            }
+        });
+
+        form.addEventListener("submit", (event) => {
+            if (!isValidReasonLength(normalizeText(reasonField.value).length)) {
+                event.preventDefault();
+                if (errorBox) {
+                    errorBox.textContent = "El motivo de anulación debe tener entre 10 y 250 caracteres.";
+                    setHidden(errorBox, false);
+                }
+                reasonField.focus();
+            }
+        });
+    }
+
     function showTrackingNotice(message, isError) {
         const banner = document.getElementById("ventas-aviso-seguimiento");
         if (!banner) {
@@ -177,22 +239,33 @@
             badge.textContent = payload.estado;
             badge.className = `badge ${payload.claseBadge || ""}`.trim();
         }
+        if (payload.estado !== "Completada") {
+            const annulButton = row.querySelector("[data-anular-trigger]");
+            if (annulButton) {
+                annulButton.remove();
+            }
+        }
     }
 
-    function notifyStateTransition(numero, payload) {
+    function notifyRollbackOrFinal(numero, previousState, payload) {
+        if (previousState === "Anulando" && payload.estado === "Completada") {
+            const detail = payload.motivo ? `: ${payload.motivo}` : ".";
+            showTrackingNotice(`No se pudo completar la anulación de la venta #${numero}${detail}`, true);
+            return;
+        }
+        showTrackingNotice(`La venta #${numero} cambió a estado ${payload.estado}.`, false);
+    }
+
+    function notifyStateTransition(numero, previousState, payload) {
         if (payload.estado === "Rechazada") {
             showTrackingNotice(`La venta #${numero} fue rechazada: ${payload.motivo || "sin motivo"}.`, true);
             return;
         }
         if (payload.estado === "Anulada") {
-            showTrackingNotice(`La venta #${numero} fue anulada correctamente.`, false);
+            showTrackingNotice(`La venta #${numero} fue anulada correctamente y el stock fue restaurado.`, false);
             return;
         }
-        if (payload.estado === "Completada" && payload.motivo) {
-            showTrackingNotice(`La venta #${numero} volvió a Completada: ${payload.motivo}`, true);
-            return;
-        }
-        showTrackingNotice(`La venta #${numero} cambió a estado ${payload.estado}.`, false);
+        notifyRollbackOrFinal(numero, previousState, payload);
     }
 
     function startPollingNonFinalRows(tableContainer) {
@@ -221,7 +294,7 @@
                     const payload = await response.json();
                     if (payload.estado && payload.estado !== previousState) {
                         updateRowState(row, payload);
-                        notifyStateTransition(row.dataset.ventaNumero, payload);
+                        notifyStateTransition(row.dataset.ventaNumero, previousState, payload);
                     }
                 } catch {
                 }
@@ -234,6 +307,8 @@
     }
 
     document.addEventListener("DOMContentLoaded", () => {
+        wireAnnulmentForm();
+
         const tableContainer = document.querySelector("[data-ventas-tabla]");
         if (!tableContainer) {
             return;
@@ -241,11 +316,15 @@
 
         const detailUrl = tableContainer.dataset.detalleUrl;
         tableContainer.addEventListener("click", (event) => {
-            const trigger = event.target.closest("[data-detalle-trigger]");
-            if (!trigger || !detailUrl) {
+            const annulTrigger = event.target.closest("[data-anular-trigger]");
+            if (annulTrigger) {
+                openAnnulmentModal(annulTrigger);
                 return;
             }
-            loadDetail(detailUrl, trigger.dataset.ventaId);
+            const detailTrigger = event.target.closest("[data-detalle-trigger]");
+            if (detailTrigger && detailUrl) {
+                loadDetail(detailUrl, detailTrigger.dataset.ventaId);
+            }
         });
 
         startPollingNonFinalRows(tableContainer);
