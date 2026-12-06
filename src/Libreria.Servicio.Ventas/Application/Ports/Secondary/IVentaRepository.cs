@@ -15,6 +15,14 @@ public interface IVentaRepository
     Task<Venta?> ObtenerPorIdAsync(int ventaId, CancellationToken cancellationToken = default);
     Task<Venta?> ObtenerPorSolicitudIdAsync(Guid solicitudId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Serializa, dentro de la unidad de trabajo, los intentos con el mismo SolicitudId y devuelve la
+    /// venta si otro intento ya la creó. Así el doble clic funciona incluso entre réplicas.
+    /// </summary>
+    Task<Venta?> ObtenerPorSolicitudIdParaCrearAsync(
+        Guid solicitudId,
+        CancellationToken cancellationToken = default);
+
     /// <summary>Lista una proyección por venta aplicando filtros y orden en la base de datos.</summary>
     Task<IReadOnlyList<VentaResumen>> ListarAsync(
         FiltroVentas filtro,

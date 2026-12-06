@@ -14,13 +14,39 @@ public sealed class VentasController : ControllerBase
 {
     private readonly IVentaConsultasFacade _consultas;
     private readonly IAnularVentaUseCase _anularVenta;
+    private readonly IRegistrarVentaUseCase _registrarVenta;
+    private readonly IObtenerEstadoVentaUseCase _obtenerEstado;
 
     public VentasController(
         IVentaConsultasFacade consultas,
-        IAnularVentaUseCase anularVenta)
+        IAnularVentaUseCase anularVenta,
+        IRegistrarVentaUseCase registrarVenta,
+        IObtenerEstadoVentaUseCase obtenerEstado)
     {
         _consultas = consultas;
         _anularVenta = anularVenta;
+        _registrarVenta = registrarVenta;
+        _obtenerEstado = obtenerEstado;
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Registrar(
+        [FromBody] RegistrarVentaInput? input,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _registrarVenta.EjecutarAsync(input, cancellationToken);
+        return resultado.AActionResult(iniciada => StatusCode(
+            StatusCodes.Status202Accepted,
+            iniciada));
+    }
+
+    [HttpGet("{id:int}/estado")]
+    public async Task<IActionResult> ObtenerEstado(
+        int id,
+        CancellationToken cancellationToken = default)
+    {
+        var resultado = await _obtenerEstado.EjecutarAsync(id, cancellationToken);
+        return resultado.AActionResult(estado => Ok(estado));
     }
 
     [HttpGet]
