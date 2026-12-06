@@ -110,6 +110,37 @@ public sealed class VentaRepository : IVentaRepository
             () => conexion.CreateCommand(), "v.SolicitudId", solicitudId, DbType.Guid, false, cancellationToken);
     }
 
+    public async Task<Venta?> ObtenerPorSolicitudIdParaCrearAsync(
+        Guid solicitudId,
+        CancellationToken cancellationToken = default)
+    {
+        // Bloqueo lógico transaccional: funciona entre procesos/réplicas y cubre también la ausencia
+        // de la fila, que un UPDLOCK por sí solo no protegería con READ COMMITTED.
+        await using (var comando = _sesion.CrearComando())
+        {
+            comando.CommandText = """
+                DECLARE @resultado int;
+                EXEC @resultado = sys.sp_getapplock
+                    @Resource = @Recurso,
+                    @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction',
+                    @LockTimeout = 15000;
+                IF @resultado < 0
+                    THROW 50001, 'No se pudo serializar la solicitud de venta.', 1;
+                """;
+            Agregar(comando, "@Recurso", $"venta-solicitud:{solicitudId:D}", DbType.String, 100);
+            await comando.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        return await CargarAsync(
+            () => _sesion.CrearComando(),
+            "v.SolicitudId",
+            solicitudId,
+            DbType.Guid,
+            false,
+            cancellationToken);
+    }
+
     public async Task<IReadOnlyList<VentaResumen>> ListarAsync(
         FiltroVentas filtro,
         CancellationToken cancellationToken = default)
