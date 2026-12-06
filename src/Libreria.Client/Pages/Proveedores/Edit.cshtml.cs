@@ -1,6 +1,8 @@
+using System.Globalization;
 using Libreria.Client.Adapters.Proveedores;
 using Libreria.Client.DTOs.Common;
 using Libreria.Client.DTOs.Proveedores;
+using Libreria.Client.Seguridad;
 using Libreria.Client.Services.Auditoria;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -11,13 +13,16 @@ public sealed class EditModel : PageModel
 {
     private readonly IProveedoresApi _proveedores;
     private readonly IAuditoriaService _auditoria;
+    private readonly IUrlProtector _protector;
 
     public EditModel(
         IProveedoresApi proveedores,
-        IAuditoriaService auditoria)
+        IAuditoriaService auditoria,
+        IUrlProtector protector)
     {
         _proveedores = proveedores;
         _auditoria = auditoria;
+        _protector = protector;
     }
 
     [BindProperty]
@@ -25,28 +30,47 @@ public sealed class EditModel : PageModel
 
     public AuditoriaRegistroDto? Auditoria { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(Guid id)
+    public async Task<IActionResult> OnGetAsync(string? id)
     {
-        var proveedor = await _proveedores.ObtenerProveedorAsync(id);
+        if (TryDecryptId(id) is not int providerId)
+        {
+            return BadRequest();
+        }
+
+        return await LoadProviderForEditAsync(providerId);
+    }
+
+    public async Task<IActionResult> OnPostAsync(string? id)
+    {
+        if (TryDecryptId(id) is not int providerId)
+        {
+            return BadRequest();
+        }
+
+        if (!ModelState.IsValid)
+        {
+            return await MostrarConErroresAsync(providerId);
+        }
+
+        return await SubmitUpdateAsync(providerId);
+    }
+
+    private async Task<IActionResult> LoadProviderForEditAsync(int providerId)
+    {
+        var proveedor = await _proveedores.ObtenerProveedorAsync(providerId);
         if (proveedor is null)
         {
             return NotFound();
         }
 
-        Input = MapearInput(proveedor);
+        Input = MapInput(proveedor);
         await CargarAuditoriaAsync(proveedor);
         return Page();
     }
 
-    public async Task<IActionResult> OnPostAsync(Guid id)
+    private async Task<IActionResult> SubmitUpdateAsync(int providerId)
     {
-        // Primero los mensajes del formulario (los mismos del MS); lo que pasa, lo valida el MS (Result).
-        if (!ModelState.IsValid)
-        {
-            return await MostrarConErroresAsync(id);
-        }
-
-        var resultado = await _proveedores.ActualizarProveedorAsync(id, Input);
+        var resultado = await _proveedores.ActualizarProveedorAsync(providerId, Input);
         if (resultado.NoEncontrado)
         {
             return NotFound();
@@ -55,14 +79,14 @@ public sealed class EditModel : PageModel
         if (!resultado.Exitoso)
         {
             ModelState.AgregarErrores(resultado.Errores);
-            return await MostrarConErroresAsync(id);
+            return await MostrarConErroresAsync(providerId);
         }
 
         TempData["MensajeExito"] = "Proveedor actualizado correctamente.";
         return RedirectToPage("./Index");
     }
 
-    private static ProveedorInput MapearInput(ProveedorDetalleDto proveedor) => new()
+    private static ProveedorInput MapInput(ProveedorDetalleDto proveedor) => new()
     {
         Nit = proveedor.Nit,
         RazonSocial = proveedor.RazonSocial,
@@ -74,9 +98,9 @@ public sealed class EditModel : PageModel
         CorreoContacto = proveedor.CorreoContacto
     };
 
-    private async Task<IActionResult> MostrarConErroresAsync(Guid id)
+    private async Task<IActionResult> MostrarConErroresAsync(int providerId)
     {
-        var proveedor = await _proveedores.ObtenerProveedorAsync(id);
+        var proveedor = await _proveedores.ObtenerProveedorAsync(providerId);
         if (proveedor is not null)
         {
             await CargarAuditoriaAsync(proveedor);
@@ -93,4 +117,19 @@ public sealed class EditModel : PageModel
             proveedor.UsuarioModificacionId,
             proveedor.FechaModificacion);
     }
+
+    private int? TryDecryptId(string? protectedId)
+    {
+        if (string.IsNullOrWhiteSpace(protectedId))
+        {
+            return null;
+        }
+
+        return ParsePositiveInt(_protector.Descifrar(protectedId));
+    }
+
+    private static int? ParsePositiveInt(string? decrypted) =>
+        int.TryParse(decrypted, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+            ? id
+            : null;
 }
