@@ -30,6 +30,22 @@ public sealed class ProductosApiAdapterTests
     }
 
     [Fact]
+    public async Task El_buscador_de_ventas_usa_el_endpoint_para_vendedores_y_lee_stock()
+    {
+        var manejador = new ManejadorHttpFalso(HttpStatusCode.OK,
+            """[{"id":"6750d0000000000000000001","nombre":"Cuaderno","precioVenta":15.50,"stock":20}]""");
+        var cliente = new ProductosApiAdapter(ManejadorHttpFalso.CrearFabrica(manejador));
+
+        var producto = Assert.Single(await cliente.BuscarParaVentaAsync("  Cuaderno azul "));
+
+        Assert.Equal(Id, producto.Id);
+        Assert.Equal(20, producto.Stock);
+        Assert.Equal(15.50m, producto.PrecioVenta);
+        Assert.Equal("http://localhost:5080/api/productos/buscar?termino=Cuaderno%20azul",
+            manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
+    }
+
+    [Fact]
     public async Task Un_producto_inexistente_devuelve_null()
     {
         var cliente = new ProductosApiAdapter(

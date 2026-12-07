@@ -26,6 +26,8 @@ public interface IProductosApi
         string? orden = null,
         bool descendente = false,
         CancellationToken ct = default);
+    Task<IReadOnlyList<ProductoBusquedaVentaDto>> BuscarParaVentaAsync(string termino, CancellationToken ct = default);
+
     Task<ProductoFormularioDto> ObtenerFormularioProductoAsync(CancellationToken ct = default);
     Task<ProductoDetalleDto?> ObtenerProductoAsync(string id, CancellationToken ct = default);
     Task<ProductoEdicionDto?> ObtenerProductoParaEdicionAsync(string id, CancellationToken ct = default);

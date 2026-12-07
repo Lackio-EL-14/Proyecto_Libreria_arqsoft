@@ -46,6 +46,9 @@ public sealed class ProductosApiAdapter : ApiClientBase, IProductosApi
             ?? new ProductoListadoDto([], [], []);
     }
 
+    public async Task<IReadOnlyList<ProductoBusquedaVentaDto>> BuscarParaVentaAsync(string termino, CancellationToken ct = default) =>
+        await LeerAsync<List<ProductoBusquedaVentaDto>>("api/productos/buscar" + Armar(("termino", termino)), ct) ?? [];
+
     public async Task<ProductoFormularioDto> ObtenerFormularioProductoAsync(CancellationToken ct = default) =>
         await LeerAsync<ProductoFormularioDto>("api/productos/formulario", ct)
             ?? new ProductoFormularioDto([], []);
