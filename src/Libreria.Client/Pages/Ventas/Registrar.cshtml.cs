@@ -56,7 +56,7 @@ public sealed class RegistrarModel(IVentasApi ventas, IClientesApi clientes, IPr
             // El alta fue confirmada; no volver a enviar el POST por una lectura fallida.
         }
         return new JsonResult(new { exitoso = false, clienteRegistrado = true,
-            mensaje = "El cliente se registró, pero no se pudo seleccionarlo. Busque su CI/NIT." });
+            mensaje = "El cliente se registró, pero no fue posible seleccionarlo. Busque su CI/NIT." });
     }
 
     public async Task<IActionResult> OnGetEstadoAsync(int id, CancellationToken ct)

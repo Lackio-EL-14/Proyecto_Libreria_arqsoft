@@ -122,7 +122,7 @@
 }
 else
 {
-    <p class="tabla-resumen" role="status">Se muestran @Model.Productos.Count @(Model.Productos.Count == 1 ? "producto" : "productos"). Pulse el nombre para ver el detalle; el stock de 5 unidades o menos se marca como bajo.</p>
+    <p class="tabla-resumen" role="status">@(Model.Productos.Count == 1 ? "Se muestra" : "Se muestran") @Model.Productos.Count @(Model.Productos.Count == 1 ? "producto" : "productos"). Pulse el nombre para ver el detalle; el stock de 5 unidades o menos se marca como bajo.</p>
     <div class="table-container">
         <table class="tabla-compacta">
             <thead>

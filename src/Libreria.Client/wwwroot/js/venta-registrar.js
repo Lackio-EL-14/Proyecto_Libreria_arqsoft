@@ -266,7 +266,7 @@
                     if (versionActual !== version) return;
                     renderizar(datos);
                     estado.textContent = datos.length > 0
-                        ? `${datos.length} resultado(s).`
+                        ? `${datos.length} ${datos.length === 1 ? 'resultado' : 'resultados'}.`
                         : sinResultados;
                     opciones.alFinalizar?.(datos, texto);
                 } catch (error) {
