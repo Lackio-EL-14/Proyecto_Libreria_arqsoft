@@ -50,14 +50,6 @@ public sealed class ProcesadorMensajes
         var contenido = DecodificarUtf8(cuerpo);
 
         await using var scope = _scopes.CreateAsyncScope();
-        var despachador = scope.ServiceProvider.GetRequiredService<DespachadorEventos>();
-
-        if (!despachador.TieneManejador(routingKey))
-        {
-            _logger.LogWarning(
-                "Mensaje descartado a saga.dlq: no hay manejador para la routing key {RoutingKey}.", routingKey);
-            return DecisionMensaje.MensajeMuerto;
-        }
 
         var lectura = MensajeSaga.Crear(routingKey, contenido);
         if (lectura.IsError)
@@ -71,6 +63,16 @@ public sealed class ProcesadorMensajes
 
         var mensaje = lectura.Valor;
         scope.ServiceProvider.GetRequiredService<ContextoMensaje>().Establecer(mensaje);
+
+        // El contexto debe existir antes de resolver los manejadores y su IUsuarioActual scoped.
+        var despachador = scope.ServiceProvider.GetRequiredService<DespachadorEventos>();
+
+        if (!despachador.TieneManejador(routingKey))
+        {
+            _logger.LogWarning(
+                "Mensaje descartado a saga.dlq: no hay manejador para la routing key {RoutingKey}.", routingKey);
+            return DecisionMensaje.MensajeMuerto;
+        }
 
         try
         {

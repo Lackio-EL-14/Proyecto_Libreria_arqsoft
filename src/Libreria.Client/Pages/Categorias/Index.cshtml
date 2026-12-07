@@ -16,7 +16,7 @@
 <form method="get" class="filtro-barra" novalidate>
     <div class="form-group filtro-barra__campo">
         <label for="Busqueda">Buscar por código, nombre o ubicación</label>
-        <input type="text" name="Busqueda" asp-for="Busqueda" class="form-control" placeholder="Ej: LIBROS" />
+        <input type="text" name="Busqueda" asp-for="Busqueda" class="form-control" placeholder="Ej. LIBROS" />
     </div>
 
     <div class="filtro-barra__acciones">
@@ -37,7 +37,7 @@
 }
 else
 {
-    <p class="tabla-resumen" role="status">Se muestran @Model.Categorias.Count @(Model.Categorias.Count == 1 ? "categoría" : "categorías").</p>
+    <p class="tabla-resumen" role="status">@(Model.Categorias.Count == 1 ? "Se muestra" : "Se muestran") @Model.Categorias.Count @(Model.Categorias.Count == 1 ? "categoría" : "categorías").</p>
     <div class="table-container">
         <table>
             <thead>

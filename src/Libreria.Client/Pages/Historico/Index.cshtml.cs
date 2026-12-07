@@ -20,28 +20,34 @@ public class IndexModel : PageModel
         _auditoriaService = auditoriaService;
     }
 
-    public Guid PublicId { get; private set; }
+    public string Id { get; private set; } = string.Empty;
     public string? NombreProducto { get; private set; }
     public bool ProductoActivo { get; private set; }
     public IReadOnlyList<HistoricoCostoDto> Historial { get; private set; } = [];
     public string? MensajeError { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(Guid? publicId)
+    public async Task<IActionResult> OnGetAsync(string? id)
     {
-        if (!publicId.HasValue || publicId.Value == Guid.Empty)
+        if (string.IsNullOrWhiteSpace(id))
         {
             MensajeError = "Debe seleccionar un producto desde el catálogo de inventario para consultar su histórico de costos.";
             return Page();
         }
 
-        var historico = await _productos.ObtenerHistoricoAsync(publicId.Value);
+        if (id.Length != 24 || !id.All(Uri.IsHexDigit))
+        {
+            MensajeError = "El identificador del producto no es válido.";
+            return Page();
+        }
+
+        var historico = await _productos.ObtenerHistoricoAsync(id);
         if (historico is null)
         {
             MensajeError = "El producto solicitado no fue encontrado o no está disponible.";
             return Page();
         }
 
-        PublicId = publicId.Value;
+        Id = id;
         NombreProducto = historico.Nombre;
         ProductoActivo = historico.Activo;
         Historial =

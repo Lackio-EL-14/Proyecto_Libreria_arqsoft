@@ -23,10 +23,10 @@ public class IndexModel : PageModel
     public string? Busqueda { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public Guid? CategoriaPublicId { get; set; }
+    public string? CategoriaId { get; set; }
 
     [BindProperty(SupportsGet = true)]
-    public Guid? MarcaPublicId { get; set; }
+    public string? MarcaId { get; set; }
 
     [BindProperty(SupportsGet = true)]
     public bool? Estado { get; set; }
@@ -42,8 +42,8 @@ public class IndexModel : PageModel
         // El orden lo aplica el MS Productos (US-123), no la página.
         var listado = await _productos.ObtenerProductosAsync(
             Busqueda,
-            CategoriaPublicId,
-            MarcaPublicId,
+            CategoriaId,
+            MarcaId,
             Estado,
             Orden,
             string.Equals(Direccion, "desc", StringComparison.OrdinalIgnoreCase));
@@ -85,9 +85,14 @@ public class IndexModel : PageModel
             : " ▲";
     }
 
-    public async Task<IActionResult> OnPostDarDeBajaAsync(Guid publicId)
+    public async Task<IActionResult> OnPostDarDeBajaAsync(string id)
     {
-        var resultado = await _productos.DarDeBajaProductoAsync(publicId);
+        if (string.IsNullOrWhiteSpace(id) || id.Length != 24 || !id.All(Uri.IsHexDigit))
+        {
+            return BadRequest("El identificador del producto no es válido.");
+        }
+
+        var resultado = await _productos.DarDeBajaProductoAsync(id);
         if (!resultado.Exitoso)
         {
             TempData["MensajeError"] = MensajeDeError(resultado, "No se pudo dar de baja el producto.");
@@ -98,10 +103,15 @@ public class IndexModel : PageModel
         return RedirectToPage("./Index");
     }
 
-    public async Task<IActionResult> OnPostReactivarAsync(Guid publicId)
+    public async Task<IActionResult> OnPostReactivarAsync(string id)
     {
+        if (string.IsNullOrWhiteSpace(id) || id.Length != 24 || !id.All(Uri.IsHexDigit))
+        {
+            return BadRequest("El identificador del producto no es válido.");
+        }
+
         var resultado =
-            await _productos.ReactivarProductoAsync(publicId);
+            await _productos.ReactivarProductoAsync(id);
 
         if (!resultado.Exitoso)
         {

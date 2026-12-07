@@ -44,7 +44,7 @@
 }
 else
 {
-    <p class="tabla-resumen" role="status">Se muestran @Model.Marcas.Count @(Model.Marcas.Count == 1 ? "marca" : "marcas").</p>
+    <p class="tabla-resumen" role="status">@(Model.Marcas.Count == 1 ? "Se muestra" : "Se muestran") @Model.Marcas.Count @(Model.Marcas.Count == 1 ? "marca" : "marcas").</p>
     <div class="table-container">
         <table>
             <thead>

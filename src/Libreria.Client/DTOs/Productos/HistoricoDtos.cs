@@ -10,7 +10,7 @@ public record HistoricoCostoDto(
     string? RegistradoPor);
 
 public record HistoricoProductoDto(
-    Guid PublicId,
+    string Id,
     string Nombre,
     bool Activo,
     IReadOnlyList<HistoricoCostoDto> Historial);

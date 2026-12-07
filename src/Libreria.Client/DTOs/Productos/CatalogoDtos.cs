@@ -4,27 +4,27 @@ namespace Libreria.Client.DTOs.Productos;
 // El Front no referencia el proyecto del servicio: solo conoce sus contratos JSON.
 
 public record CategoriaDto(
-    Guid PublicId,
+    string Id,
     string Codigo,
     string Nombre,
     string? Descripcion,
     string Ubicacion,
     bool Estado,
-    Guid? UsuarioCreacionId,
+    int? UsuarioCreacionId,
     DateTime FechaCreacion,
-    Guid? UsuarioModificacionId,
+    int? UsuarioModificacionId,
     DateTime? FechaModificacion,
     bool TieneProductosActivos);
 
 public record MarcaDto(
-    Guid PublicId,
+    string Id,
     string Nombre,
     string? Descripcion,
     string PaisOrigen,
     string? SitioWeb,
     bool Estado,
-    Guid? UsuarioCreacionId,
+    int? UsuarioCreacionId,
     DateTime FechaCreacion,
-    Guid? UsuarioModificacionId,
+    int? UsuarioModificacionId,
     DateTime? FechaModificacion,
     bool TieneProductosActivos);

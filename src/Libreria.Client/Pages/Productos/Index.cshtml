@@ -6,8 +6,8 @@
     ViewData["Title"] = "Productos";
 
     var hayFiltros = !string.IsNullOrWhiteSpace(Model.Busqueda)
-        || Model.CategoriaPublicId.HasValue
-        || Model.MarcaPublicId.HasValue
+        || !string.IsNullOrWhiteSpace(Model.CategoriaId)
+        || !string.IsNullOrWhiteSpace(Model.MarcaId)
         || Model.Estado.HasValue;
 
     // Columna (clave de orden del servicio), título y clase de la celda.
@@ -51,12 +51,12 @@
     </div>
 
     <div class="form-group filtro-barra__campo--select">
-        <label for="CategoriaPublicId">Categoría</label>
-        <select id="CategoriaPublicId" name="CategoriaPublicId" class="form-control">
+        <label for="CategoriaId">Categoría</label>
+        <select id="CategoriaId" name="CategoriaId" class="form-control">
             <option value="">Todas</option>
             @foreach (var categoria in Model.Categorias)
             {
-                <option value="@categoria.PublicId" selected="@(Model.CategoriaPublicId == categoria.PublicId)">
+                <option value="@categoria.Id" selected="@(Model.CategoriaId == categoria.Id)">
                     @categoria.Nombre
                 </option>
             }
@@ -64,12 +64,12 @@
     </div>
 
     <div class="form-group filtro-barra__campo--select">
-        <label for="MarcaPublicId">Marca</label>
-        <select id="MarcaPublicId" name="MarcaPublicId" class="form-control">
+        <label for="MarcaId">Marca</label>
+        <select id="MarcaId" name="MarcaId" class="form-control">
             <option value="">Todas</option>
             @foreach (var marca in Model.Marcas)
             {
-                <option value="@marca.PublicId" selected="@(Model.MarcaPublicId == marca.PublicId)">
+                <option value="@marca.Id" selected="@(Model.MarcaId == marca.Id)">
                     @marca.Nombre
                 </option>
             }
@@ -89,8 +89,8 @@
         <button type="submit" class="btn btn--secondary">Buscar</button>
         <a asp-page="./Index"
            asp-route-Busqueda="@Model.Busqueda"
-           asp-route-CategoriaPublicId="@Model.CategoriaPublicId"
-           asp-route-MarcaPublicId="@Model.MarcaPublicId"
+           asp-route-CategoriaId="@Model.CategoriaId"
+           asp-route-MarcaId="@Model.MarcaId"
            asp-route-Estado="@Model.Estado"
            asp-route-Orden="@Model.Orden"
            asp-route-Direccion="@Model.Direccion"
@@ -122,7 +122,7 @@
 }
 else
 {
-    <p class="tabla-resumen" role="status">Se muestran @Model.Productos.Count @(Model.Productos.Count == 1 ? "producto" : "productos"). Pulse el nombre para ver el detalle; el stock de 5 unidades o menos se marca como bajo.</p>
+    <p class="tabla-resumen" role="status">@(Model.Productos.Count == 1 ? "Se muestra" : "Se muestran") @Model.Productos.Count @(Model.Productos.Count == 1 ? "producto" : "productos"). Pulse el nombre para ver el detalle; el stock de 5 unidades o menos se marca como bajo.</p>
     <div class="table-container">
         <table class="tabla-compacta">
             <thead>
@@ -132,8 +132,8 @@ else
                         <th class="@columna.Clase">
                             <a asp-page="./Index"
                                asp-route-Busqueda="@Model.Busqueda"
-                               asp-route-CategoriaPublicId="@Model.CategoriaPublicId"
-                               asp-route-MarcaPublicId="@Model.MarcaPublicId"
+                               asp-route-CategoriaId="@Model.CategoriaId"
+                               asp-route-MarcaId="@Model.MarcaId"
                                asp-route-Estado="@Model.Estado"
                                asp-route-Orden="@columna.Orden"
                                asp-route-Direccion="@Model.SiguienteDireccion(columna.Orden)"
@@ -153,7 +153,7 @@ else
                         <td class="celda-principal">
                             @if (producto.Estado)
                             {
-                                <a asp-page="Details" asp-route-id="@producto.PublicId" class="enlace-fila" title="Ver el detalle del producto">@producto.Nombre</a>
+                                <a asp-page="Details" asp-route-id="@producto.Id" class="enlace-fila" title="Ver el detalle del producto">@producto.Nombre</a>
                             }
                             else
                             {
@@ -185,11 +185,11 @@ else
                                 @if (producto.Estado)
                                 {
                                     <a asp-page="/Historico/Index"
-                                       asp-route-publicId="@producto.PublicId"
+                                       asp-route-id="@producto.Id"
                                        class="btn-table">Histórico</a>
 
                                     <a asp-page="Edit"
-                                       asp-route-id="@producto.PublicId"
+                                       asp-route-id="@producto.Id"
                                        class="btn-table">Editar</a>
 
                                     <button
@@ -197,7 +197,7 @@ else
                                         class="btn-table btn-table--danger"
                                         data-confirm-trigger
                                         data-modal-target="producto-baja-modal"
-                                        data-entity-id="@producto.PublicId"
+                                        data-entity-id="@producto.Id"
                                         data-entity-name="@producto.Nombre">
                                         Dar de baja
                                     </button>
@@ -209,7 +209,7 @@ else
                                         class="btn-table"
                                         data-confirm-trigger
                                         data-modal-target="producto-reactivar-modal"
-                                        data-entity-id="@producto.PublicId"
+                                        data-entity-id="@producto.Id"
                                         data-entity-name="@producto.Nombre">
                                         Reactivar
                                     </button>
@@ -231,7 +231,7 @@ else
         Titulo = "Confirmar baja de producto",
         MensajePrincipal = "¿Está seguro de dar de baja el producto",
         Handler = "DarDeBaja",
-        CampoIdentificador = "publicId",
+        CampoIdentificador = "id",
         TextoBotonConfirmar = "Confirmar baja",
         TextoBotonCancelar = "Cancelar",
         MensajeAdvertencia = "El producto no aparecerá en el catálogo activo, pero su historial de costos y registros previos se conservarán."
@@ -245,7 +245,7 @@ else
         Titulo = "Confirmar reactivación de producto",
         MensajePrincipal = "¿Desea reactivar el producto",
         Handler = "Reactivar",
-        CampoIdentificador = "publicId",
+        CampoIdentificador = "id",
         TextoBotonConfirmar = "Reactivar",
         TextoBotonCancelar = "Cancelar",
         ClaseBotonConfirmar = "btn--primary"

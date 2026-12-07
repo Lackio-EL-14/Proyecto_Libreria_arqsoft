@@ -1,4 +1,4 @@
-@page "{id:guid}"
+@page "{id}"
 @model Libreria.Client.Pages.Productos.EditModel
 
 @{
@@ -18,7 +18,7 @@
 
         <div class="form-actions">
             <button type="submit" class="btn btn--primary">Guardar cambios</button>
-            <a asp-page="Details" asp-route-id="@Model.PublicId" class="btn btn--secondary">Cancelar</a>
+            <a asp-page="Details" asp-route-id="@Model.Id" class="btn btn--secondary">Cancelar</a>
         </div>
     </form>
 </div>
