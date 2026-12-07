@@ -82,6 +82,11 @@
 
     function actualizarTotal() {
         document.getElementById('total-venta').textContent = hayCantidadesInvalidas() ? '—' : mostrarImporte(calcularTotalCentavos());
+        // Dato sumariado junto al total: productos distintos y unidades del carrito.
+        const unidades = Array.from(carrito.values()).reduce((suma, linea) => suma + (linea.cantidadInvalida ? 0 : linea.cantidad), 0);
+        document.getElementById('resumen-venta').textContent = carrito.size === 0 || hayCantidadesInvalidas()
+            ? ''
+            : `(${carrito.size} ${carrito.size === 1 ? 'producto' : 'productos'}, ${unidades} ${unidades === 1 ? 'unidad' : 'unidades'})`;
         document.getElementById('carrito-vacio').hidden = carrito.size > 0;
         document.getElementById('tabla-carrito').hidden = carrito.size === 0;
         actualizarEstadoGuardar();
@@ -93,8 +98,8 @@
             const fila = crearElemento('tr');
             fila.append(
                 crearElemento('td', linea.descripcionEspecifica ? `${linea.nombre} — ${linea.descripcionEspecifica}` : linea.nombre),
-                crearElemento('td', mostrarImporte(precioEnCentavos(linea.precioVenta))),
-                crearElemento('td', String(linea.stock))
+                crearElemento('td', mostrarImporte(precioEnCentavos(linea.precioVenta)), 'num'),
+                crearElemento('td', String(linea.stock), 'num')
             );
 
             const celdaCantidad = crearElemento('td');
@@ -111,7 +116,7 @@
             cantidad.setAttribute('aria-label', `Cantidad de ${linea.nombre}`);
             cantidad.setAttribute('aria-describedby', 'mensaje-carrito');
             const subtotal = crearElemento('td',
-                linea.cantidadInvalida ? '—' : mostrarImporte(linea.cantidad * precioEnCentavos(linea.precioVenta)), 'venta-subtotal');
+                linea.cantidadInvalida ? '—' : mostrarImporte(linea.cantidad * precioEnCentavos(linea.precioVenta)), 'num venta-subtotal');
 
             function actualizarCantidad() {
                 if (ventaBloqueada()) return;
@@ -137,7 +142,7 @@
             cantidad.addEventListener('change', actualizarCantidad);
             celdaCantidad.append(cantidad);
 
-            const acciones = crearElemento('td');
+            const acciones = crearElemento('td', undefined, 'col-acciones');
             const quitar = crearBoton('Quitar', 'btn-table btn-table--danger', () => {
                 if (ventaBloqueada()) return;
                 carrito.delete(id);

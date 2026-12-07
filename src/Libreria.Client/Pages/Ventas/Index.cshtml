@@ -20,7 +20,7 @@
 <div class="page-header">
     <div>
         <h1>Ventas registradas</h1>
-        <p>Consulta el historial de ventas, su estado en la saga y el detalle completo de cada operación.</p>
+        <p>Consulte el historial de ventas, su estado y el detalle completo de cada operación.</p>
     </div>
     <div class="page-header__acciones">
         <a asp-page="./Index" asp-all-route-data="rutaActual" class="btn btn--secondary" title="Volver a consultar el listado con los mismos filtros">Actualizar</a>
@@ -134,7 +134,7 @@ else
                             @venta.ClienteRazonSocial
                             <small class="ventas-subtexto">CI / NIT: @venta.ClienteCiNit</small>
                         </td>
-                        <td class="num">Bs. @venta.Total.ToString("N2", CultureInfo.InvariantCulture)</td>
+                        <td class="num">@Moneda.Bs(venta.Total)</td>
                         <td>@venta.VendedorIniciales</td>
                         <td>
                             <span class="badge @Model.EstadoBadgeClass(venta.Estado)" data-venta-badge>@venta.Estado</span>
@@ -148,7 +148,7 @@ else
                                 }
                                 @if (Model.PuedeAnular(venta))
                                 {
-                                    <button type="button" class="btn-table btn-table--danger" data-anular-trigger data-venta-id="@idProtegido" data-venta-numero="@venta.Id" data-venta-cliente="@venta.ClienteRazonSocial" data-venta-total="Bs. @venta.Total.ToString("N2", CultureInfo.InvariantCulture)">Anular</button>
+                                    <button type="button" class="btn-table btn-table--danger" data-anular-trigger data-venta-id="@idProtegido" data-venta-numero="@venta.Id" data-venta-cliente="@venta.ClienteRazonSocial" data-venta-total="@Moneda.Bs(venta.Total)">Anular</button>
                                 }
                             </div>
                         </td>

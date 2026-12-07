@@ -4,9 +4,11 @@
     const MIN_REASON_LENGTH = 10;
     const MAX_REASON_LENGTH = 250;
 
+    // Mismo formato que el carrito, las tablas del servidor y los PDF: «Bs. 1.234,50».
+    const currency = new Intl.NumberFormat("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
     function formatCurrency(value) {
-        const number = Number(value ?? 0);
-        return `Bs. ${number.toFixed(2)}`;
+        return `Bs. ${currency.format(Number(value ?? 0))}`;
     }
 
     function normalizeText(value) {

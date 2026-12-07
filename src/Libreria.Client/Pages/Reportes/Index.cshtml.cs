@@ -16,6 +16,14 @@ public sealed class IndexModel(IReportesApi reportes) : PageModel
     [BindProperty] public DateOnly? HastaCategoria { get; set; }
     public string? MensajeError { get; private set; }
 
+    /// <summary>Al abrir la página, los dos reportes proponen los últimos 30 días (hora de Bolivia).</summary>
+    public void OnGet()
+    {
+        var hoy = DateOnly.FromDateTime(Formato.FechaLocal.ABolivia(DateTime.UtcNow));
+        DesdeCliente = DesdeCategoria = hoy.AddDays(-30);
+        HastaCliente = HastaCategoria = hoy;
+    }
+
     public async Task<IActionResult> OnPostVentasPorClienteAsync(CancellationToken ct)
     {
         if (!RangoValido(DesdeCliente, HastaCliente, out var mensaje)) return MostrarError(mensaje);

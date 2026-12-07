@@ -161,3 +161,42 @@
         padding: 1rem;
     }
 }
+
+/* Datos automáticos de la venta (Anexo 1: fecha no editable) junto al título */
+.venta-datos-automaticos {
+    display: flex;
+    gap: 1.5rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-base);
+    padding: 0.6rem 1rem;
+}
+
+.venta-datos-automaticos dt {
+    font-size: 0.75rem;
+    color: var(--color-secondary);
+}
+
+.venta-datos-automaticos dd {
+    font-weight: 600;
+    font-size: 0.9rem;
+}
+
+.venta-resumen {
+    font-size: 0.82rem;
+    color: var(--color-secondary);
+    font-weight: 400;
+    margin-left: 0.35rem;
+}
+
+/* El botón principal queda bajo el total, a la derecha */
+.venta-acciones {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 0.75rem;
+}
+
+#tabla-carrito th.col-acciones,
+#tabla-carrito td.col-acciones {
+    text-align: right;
+}

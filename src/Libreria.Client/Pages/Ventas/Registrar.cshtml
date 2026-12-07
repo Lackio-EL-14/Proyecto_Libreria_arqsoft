@@ -1,6 +1,7 @@
 @page
 @model Libreria.Client.Pages.Ventas.RegistrarModel
 @using Libreria.Client.Pages.Shared.Models
+@using Libreria.Client.Seguridad
 @{
     ViewData["Title"] = "Registrar venta";
 }
@@ -12,6 +13,10 @@
         <h1>Registrar venta</h1>
         <p>Seleccione el cliente y agregue productos al carrito.</p>
     </div>
+    <dl class="venta-datos-automaticos" aria-label="Datos automáticos de la venta">
+        <div><dt>Fecha</dt><dd>@FechaLocal.ABolivia(DateTime.UtcNow).ToString("dd/MM/yyyy")</dd></div>
+        <div><dt>Vendedor</dt><dd>@User.NombreVisible()</dd></div>
+    </dl>
 </div>
 
 <div id="registro-venta" class="venta-registro"
@@ -66,24 +71,26 @@
                 <thead>
                     <tr>
                         <th scope="col">Producto</th>
-                        <th scope="col">Precio unitario</th>
-                        <th scope="col">Stock disponible</th>
+                        <th scope="col" class="num">Precio unitario</th>
+                        <th scope="col" class="num">Stock disponible</th>
                         <th scope="col">Cantidad</th>
-                        <th scope="col">Subtotal</th>
-                        <th scope="col">Acciones</th>
+                        <th scope="col" class="num">Subtotal</th>
+                        <th scope="col" class="col-acciones">Acciones</th>
                     </tr>
                 </thead>
                 <tbody id="lineas-carrito"></tbody>
             </table>
         </div>
         <div class="venta-total" role="status" aria-live="polite" aria-atomic="true">
-            <span>Total</span>
+            <span>Total <small id="resumen-venta" class="venta-resumen"></small></span>
             <strong id="total-venta">Bs. 0,00</strong>
         </div>
         <p id="mensaje-venta" class="venta-error" role="alert" tabindex="-1"></p>
         <div id="venta-exito" class="venta-exito" role="status" tabindex="-1" hidden></div>
-        <button id="guardar-venta" class="btn btn--primary" type="button"
-                data-confirm-trigger data-modal-target="venta-confirmacion-modal" disabled>Guardar venta</button>
+        <div class="venta-acciones">
+            <button id="guardar-venta" class="btn btn--primary" type="button"
+                    data-confirm-trigger data-modal-target="venta-confirmacion-modal" disabled>Guardar venta</button>
+        </div>
     </section>
 </div>
 

@@ -24,8 +24,8 @@ public sealed class ScottPlotChartRenderer : IReportChartRenderer
                 Enumerable.Range(0, labels.Count).Select(i => (double)i).ToArray(),
                 labels.Select(EtiquetaCorta).ToArray());
         }
-        grafico.Title("Total vendido por categoría");
-        grafico.YLabel("Importe (Bs)");
+        // La unidad va en el título: el texto vertical del eje se veía cortado («Import e»).
+        grafico.Title("Total vendido por categoría (Bs)");
         return grafico.GetImage(720, 360).GetImageBytes();
     }
 
