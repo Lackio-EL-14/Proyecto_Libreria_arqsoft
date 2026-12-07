@@ -166,7 +166,7 @@ docker exec rabbitmq rabbitmqctl -q list_queues name messages_ready messages_una
 
 | # | Fecha | Quiénes | E1 | E2 | E3 | E4 | E5 | E6 | E7 | E8 | Observaciones |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | | Edson, Cesar, Josue | | | | | | | | | |
+| 1 | 07/12 | Edson (con Claude Code, por la API del gateway con tokens de `libreria-pruebas`) | ✓ | ✓ | ✓ | ✓ | ✓ (tras corregir la reconexión) | ✓ | ✓ | ✓ | Desde cero (`down -v`). E5 falló la primera vez: con un evento pendiente en el outbox, `ConexionRabbitMq.Obtener()` descartaba la conexión que se estaba recuperando y `ventas.queue` quedaba con 0 consumidores; corregido en Ventas y Productos y repetido en verde (la venta se completó ~12 s después de levantar RabbitMQ). E7 con dos POST **simultáneos**: una sola venta. Reportes 1, 2 y 3 generados con estos datos (el 3 daba 500: corregido). Falta el recorrido por la UI (US-169). |
 | 2 | | | | | | | | | | | |
 
 Cada falla es una tarjeta para el dueño de la historia (US-169).

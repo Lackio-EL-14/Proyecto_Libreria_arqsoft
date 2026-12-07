@@ -17,6 +17,7 @@ namespace Libreria.Servicio.Ventas.Tests.Mensajeria;
 /// <b>una sola vez</b> (MessageId en MensajesProcesados, en la misma transacción); y la BD no admite dos
 /// ventas con el mismo <c>SolicitudId</c>.
 /// </summary>
+[Collection(VentasDbColeccion.Nombre)]
 public sealed class IdempotenciaSqlServerTests
 {
     private static string Cadena => Environment.GetEnvironmentVariable("ConnectionStrings__VentasDb")!;

@@ -18,9 +18,6 @@ public sealed class FakeUserRepository : IUserRepository
 
     public Dictionary<int, string> Names { get; } = new();
 
-    /// <summary>Transitorio: nombres por KeycloakId (sub).</summary>
-    public Dictionary<Guid, string> KeycloakNames { get; } = new();
-
     public bool EmailExists { get; set; }
 
     public Dictionary<string, int> ActiveRoles { get; } =
@@ -59,15 +56,6 @@ public sealed class FakeUserRepository : IUserRepository
                 pair => pair.Key,
                 pair => pair.Value);
 
-        return Task.FromResult(result);
-    }
-
-    public Task<IReadOnlyDictionary<Guid, string>> GetFullNamesByKeycloakIdsAsync(
-        IReadOnlyCollection<Guid> keycloakIds)
-    {
-        IReadOnlyDictionary<Guid, string> result = KeycloakNames
-            .Where(pair => keycloakIds.Contains(pair.Key))
-            .ToDictionary(pair => pair.Key, pair => pair.Value);
         return Task.FromResult(result);
     }
 

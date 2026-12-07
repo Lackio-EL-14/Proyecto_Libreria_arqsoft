@@ -101,12 +101,18 @@ public sealed class ClientesReportesHttpAdapter(HttpClient http) : IClientesRepo
 
 public sealed class ProductosReportesHttpAdapter(HttpClient http) : IProductosReportesApi
 {
+    private sealed record ListadoProductos(IReadOnlyList<ProductoReporte>? Productos);
+
     public async Task<Result<IReadOnlyList<ProductoReporte>>> ListarAsync(CancellationToken ct)
     {
         try
         {
+            // Productos responde { "productos": [...], "categorias": [...], "marcas": [...] } (listado del CRUD).
             using var respuesta = await http.GetAsync("api/productos?orden=nombre", ct);
-            return await RespuestaDependencia.LeerAsync<IReadOnlyList<ProductoReporte>>(respuesta, ct);
+            var listado = await RespuestaDependencia.LeerAsync<ListadoProductos>(respuesta, ct);
+            return listado.IsError
+                ? Result<IReadOnlyList<ProductoReporte>>.Fallo(listado)
+                : Result<IReadOnlyList<ProductoReporte>>.Success(listado.Valor.Productos ?? []);
         }
         catch (Exception ex) when (VentasReportesHttpAdapter.EsFallaDeServicio(ex, ct))
         {

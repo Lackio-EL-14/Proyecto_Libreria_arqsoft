@@ -16,7 +16,17 @@ public sealed class UsuarioActualDesdeToken(IHttpContextAccessor accessor) : IUs
 
     public string? NombreUsuario => Principal?.FindFirst(ClaimsUsuario.NombreUsuario)?.Value;
 
-    public string? Iniciales => string.IsNullOrWhiteSpace(NombreUsuario) ? null
-        : new string(NombreUsuario.Split([' ', '.', '_', '-'], StringSplitOptions.RemoveEmptyEntries)
+    /// <summary>
+    /// Iniciales de la persona (claim <c>name</c>: «Vendedor Mostrador» → «VM»); si el token no trae el nombre
+    /// completo, salen del nombre de usuario. El comprobante nunca muestra el nombre completo.
+    /// </summary>
+    public string? Iniciales => CalcularIniciales(
+        Principal?.FindFirst(ClaimsUsuario.NombreCompleto)?.Value is { Length: > 0 } nombre
+        && !string.IsNullOrWhiteSpace(nombre)
+            ? nombre
+            : NombreUsuario);
+
+    private static string? CalcularIniciales(string? nombre) => string.IsNullOrWhiteSpace(nombre) ? null
+        : new string(nombre.Split([' ', '.', '_', '-'], StringSplitOptions.RemoveEmptyEntries)
             .Take(2).Select(parte => char.ToUpperInvariant(parte[0])).ToArray());
 }

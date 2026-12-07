@@ -39,15 +39,6 @@ public sealed class UsuariosApiAdapter : ApiClientBase, IUsuariosApi
         return LeerNombresAsync<int>(ids, cancellationToken);
     }
 
-    public Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresPorSubAsync(
-        IEnumerable<Guid> subs,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(subs);
-        var ids = subs.Where(id => id != Guid.Empty).Distinct().Select(id => id.ToString("D"));
-        return LeerNombresAsync<Guid>(ids, cancellationToken);
-    }
-
     private async Task<IReadOnlyDictionary<TId, string>> LeerNombresAsync<TId>(
         IEnumerable<string> ids,
         CancellationToken cancellationToken)

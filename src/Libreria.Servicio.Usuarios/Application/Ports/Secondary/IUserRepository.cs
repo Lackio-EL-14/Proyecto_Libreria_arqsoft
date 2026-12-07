@@ -15,13 +15,6 @@ public interface IUserRepository
     Task<IReadOnlyDictionary<int, string>> GetFullNamesByIdsAsync(
         IReadOnlyCollection<int> userIds);
 
-    /// <summary>
-    /// Transitorio (hasta US-173, US-174 y US-175): nombres por <c>KeycloakId</c> para la auditoría que
-    /// Clientes, Proveedores y Productos todavía guardan con el <c>sub</c> del token.
-    /// </summary>
-    Task<IReadOnlyDictionary<Guid, string>> GetFullNamesByKeycloakIdsAsync(
-        IReadOnlyCollection<Guid> keycloakIds);
-
     Task<bool> UsernameExistsAsync(string username);
 
     /// <summary>Administrador activo con rol activo.</summary>

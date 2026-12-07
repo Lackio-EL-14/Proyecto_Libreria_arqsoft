@@ -110,7 +110,6 @@ public sealed class CambiarContrasenaModelTests
 
         public Task<bool> SesionActivaAsync(int usuarioId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyDictionary<int, string>> ObtenerNombresAsync(IEnumerable<int> usuarioIds, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresPorSubAsync(IEnumerable<Guid> subs, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<UserListItemDto>> ObtenerUsuariosAsync(string? estado = null, string? orden = null, bool descendente = false, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<IReadOnlyList<string>> ObtenerRolesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<CreateUserResultDto?> CrearUsuarioAsync(CreateUserRequestDto request, CancellationToken cancellationToken = default) => throw new NotSupportedException();

@@ -26,7 +26,10 @@ public sealed class ReportesComprobanteApiTests
         var pdf = await respuesta.Content.ReadAsByteArrayAsync();
         Assert.StartsWith("%PDF", Encoding.ASCII.GetString(pdf, 0, 4));
         var documento = fabrica.Pdf.UltimoDocumento!;
-        Assert.Contains(documento.Resumen!, linea => linea == "Vendedor: MP");
+        // Datos generales arriba del detalle (con el vendedor solo por sus iniciales); totales abajo.
+        Assert.Contains(documento.Encabezado!, linea => linea.StartsWith("Vendedor: MP ·", StringComparison.Ordinal));
+        Assert.Contains(documento.Encabezado!, linea => linea.StartsWith("Venta N.º 42 · Fecha:", StringComparison.Ordinal));
+        Assert.Contains(documento.Resumen!, linea => linea.StartsWith("TOTAL: Bs ", StringComparison.Ordinal) && linea.EndsWith(",50", StringComparison.Ordinal));
         Assert.Contains(documento.Resumen!, linea => linea.Contains("ciento veinticinco 50/100 bolivianos"));
     }
 

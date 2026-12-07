@@ -35,6 +35,7 @@ public sealed class VentasDbFactAttribute : FactAttribute
 /// US-145 contra SQL Server y RabbitMQ reales: el evento se guarda en la misma transacción que el cambio
 /// (commit juntos, rollback juntos) y, si RabbitMQ no está, espera en el outbox hasta que vuelve.
 /// </summary>
+[Collection(VentasDbColeccion.Nombre)]
 public sealed class OutboxSqlServerTests
 {
     private static string Cadena => Environment.GetEnvironmentVariable("ConnectionStrings__VentasDb")!;

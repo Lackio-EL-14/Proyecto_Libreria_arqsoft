@@ -108,50 +108,6 @@ public sealed class UserRepository : IUserRepository
         return result;
     }
 
-
-    // Transitorio hasta US-173, US-174 y US-175: auditoría guardada con el sub de Keycloak.
-    public async Task<IReadOnlyDictionary<Guid, string>> GetFullNamesByKeycloakIdsAsync(
-        IReadOnlyCollection<Guid> keycloakIds)
-    {
-        ArgumentNullException.ThrowIfNull(keycloakIds);
-
-        var ids = keycloakIds
-            .Where(id => id != Guid.Empty)
-            .Distinct()
-            .ToArray();
-
-        if (ids.Length == 0)
-        {
-            return new Dictionary<Guid, string>();
-        }
-
-        await using var connection = _connectionFactory.CreateConnection();
-        await using var command = connection.CreateCommand();
-        var parameters = new string[ids.Length];
-
-        for (var i = 0; i < ids.Length; i++)
-        {
-            parameters[i] = $"@KeycloakId{i}";
-            AddParameter(command, parameters[i], ids[i], DbType.Guid);
-        }
-
-        command.CommandText = $"""
-            SELECT KeycloakId, NombreCompleto
-            FROM dbo.Usuario
-            WHERE KeycloakId IN ({string.Join(", ", parameters)});
-            """;
-
-        var result = new Dictionary<Guid, string>();
-        await using var reader = await command.ExecuteReaderAsync();
-        while (await reader.ReadAsync())
-        {
-            result[reader.GetGuid(reader.GetOrdinal("KeycloakId"))] =
-                reader.GetString(reader.GetOrdinal("NombreCompleto"));
-        }
-
-        return result;
-    }
-
     public async Task<bool> IsActiveAdministratorAsync(int userId)
     {
         await using var connection =

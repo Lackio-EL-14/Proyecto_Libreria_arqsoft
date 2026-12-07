@@ -37,6 +37,16 @@ public sealed class ReportePdfGenerator : IReportePdfGenerator
             pagina.Content().PaddingVertical(15).Column(columna =>
             {
                 columna.Spacing(10);
+                if (documento.Encabezado is { Count: > 0 } encabezado)
+                {
+                    // Datos generales (comprobante): antes del detalle, como en un recibo.
+                    columna.Item().Border(0.5f).BorderColor(Borde).Padding(8).Column(datos =>
+                    {
+                        datos.Spacing(3);
+                        foreach (var linea in encabezado)
+                            datos.Item().Text(linea).FontColor(Azul);
+                    });
+                }
                 columna.Item().Table(tabla =>
                 {
                     tabla.ColumnsDefinition(definicion =>
@@ -59,7 +69,7 @@ public sealed class ReportePdfGenerator : IReportePdfGenerator
             });
             pagina.Footer().AlignRight().DefaultTextStyle(estilo => estilo.FontSize(8).FontColor(Azul)).Text(texto =>
             {
-                texto.Span($"Reporte generado: {documento.Usuario} – {documento.GeneradoEn.ToOffset(TimeSpan.FromHours(-4)):dd/MM/yyyy HH:mm} (UTC-04:00)  ·  Página ");
+                texto.Span($"Reporte generado: {documento.Usuario} – {documento.GeneradoEn.ToOffset(HoraBolivia.Desfase):dd/MM/yyyy HH:mm} (UTC-04:00)  ·  Página ");
                 texto.CurrentPageNumber();
                 texto.Span(" de ");
                 texto.TotalPages();

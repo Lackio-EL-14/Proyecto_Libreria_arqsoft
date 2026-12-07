@@ -69,9 +69,9 @@ El `_id` es un `ObjectId` que viaja como `string` de 24 caracteres hexadecimales
 
 | `Id` | Cliente | Vendedor (`UsuarioCreacionId`) | Líneas (`ProductoId` × cantidad) | Total | Estado |
 |---|---|---|---|---:|---|
-| `1` | `1` Universidad Mayor | `2` vendedor (V) | `…0001` × 10 · `…0003` × 2 | 390,00 | Completada |
-| `2` | `2` María Fernanda Quispe Choque | `1` admin (A) | `…0002` × 3 · `…0005` × 1 | 160,00 | Completada |
-| `3` | `1` Universidad Mayor | `2` vendedor (V) | `…0004` × 1 | 180,00 | Anulada por `1` admin: «Pedido duplicado por error del cliente.» |
+| `1` | `1` Universidad Mayor | `2` vendedor (VM) | `…0001` × 10 · `…0003` × 2 | 390,00 | Completada |
+| `2` | `2` María Fernanda Quispe Choque | `1` admin (AS) | `…0002` × 3 · `…0005` × 1 | 160,00 | Completada |
+| `3` | `1` Universidad Mayor | `2` vendedor (VM) | `…0004` × 1 | 180,00 | Anulada por `1` admin: «Pedido duplicado por error del cliente.» |
 
 Cada venta tiene su historial completo en `HistorialEstadoVenta`. El stock semilla de Productos **no** descuenta estas ventas: son datos de ejemplo para el listado y los reportes. Las ventas nuevas sí descuentan stock por la saga.
 

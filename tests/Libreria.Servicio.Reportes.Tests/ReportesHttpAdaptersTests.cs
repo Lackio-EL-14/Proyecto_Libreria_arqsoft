@@ -42,6 +42,28 @@ public sealed class ReportesHttpAdaptersTests
         Assert.Contains("no está disponible", resultado.Errors()[0]);
     }
 
+    [Fact]
+    public async Task Productos_adapter_lee_el_listado_con_la_forma_real_del_MS_Productos()
+    {
+        const string cuerpo = """
+            {"productos":[{"id":"6750d0000000000000000001","nombre":"Cuaderno Espiral 100 hojas","stock":150,
+              "categoriaId":"6750ca000000000000000001","categoria":"Material escolar","estado":true}],
+             "categorias":[{"id":"6750ca000000000000000001","nombre":"Material escolar"}],
+             "marcas":[]}
+            """;
+        var handler = new CapturarSolicitudHandler(_ => Responder(HttpStatusCode.OK, cuerpo));
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("http://productos/") };
+        var adapter = new ProductosReportesHttpAdapter(http);
+
+        var resultado = await adapter.ListarAsync(default);
+
+        Assert.True(resultado.IsSuccess);
+        var producto = Assert.Single(resultado.Valor);
+        Assert.Equal("6750d0000000000000000001", producto.Id);
+        Assert.Equal("Material escolar", producto.Categoria);
+        Assert.Equal("/api/productos?orden=nombre", handler.Ruta);
+    }
+
     private static HttpResponseMessage Responder(HttpStatusCode estado, string cuerpo) => new(estado)
     {
         Content = new StringContent(cuerpo, Encoding.UTF8, "application/json")

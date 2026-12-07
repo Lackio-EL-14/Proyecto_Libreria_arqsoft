@@ -27,4 +27,5 @@ public sealed record DocumentoReporte(
     DateTimeOffset GeneradoEn,
     IReadOnlyList<string> Columnas,
     IReadOnlyList<IReadOnlyList<object?>> Filas,
-    IReadOnlyList<string>? Resumen = null);
+    IReadOnlyList<string>? Resumen = null,
+    IReadOnlyList<string>? Encabezado = null);

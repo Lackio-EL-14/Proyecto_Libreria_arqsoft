@@ -377,9 +377,5 @@ public sealed class VentasIndexPagesTests : IClassFixture<FrontFactory>
         public Task<IReadOnlyDictionary<int, string>> ObtenerNombresAsync(
             IEnumerable<int> usuarioIds, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyDictionary<int, string>>(new Dictionary<int, string> { [2] = "Vendedor Mostrador" });
-
-        public Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresPorSubAsync(
-            IEnumerable<Guid> keycloakIds, CancellationToken cancellationToken = default) =>
-            throw new NotSupportedException();
     }
 }

@@ -296,15 +296,15 @@ git grep -i publicid -- ':!docs/entrega_final' ':!docs/auditoria' ':!docs/prueba
 - [x] Verificar el `SolicitudId` del `POST api/ventas`: la BD lo garantiza (`UQ_Venta_SolicitudId`, probado); el caso de uso lo implementa Cesar en US-149 (ver `docs/avisos/US-146.md`) y el doble clic de punta a punta se prueba en US-147.
 
 ### US-147 – Saga de punta a punta y guion de demostración · viernes 4 (con Cesar y Josue)
-- [ ] Escenarios: venta correcta · stock insuficiente (rechazo) · anulación con restauración · mensaje duplicado · RabbitMQ caído (outbox) · Productos caído (el mensaje espera en la cola) · doble clic en «Guardar» (mismo `SolicitudId` → una sola venta).
+- [x] Escenarios: venta correcta · stock insuficiente (rechazo) · anulación con restauración · mensaje duplicado · RabbitMQ caído (outbox) · Productos caído (el mensaje espera en la cola) · doble clic en «Guardar» (mismo `SolicitudId` → una sola venta).
 - [x] `docs/pruebas/saga_escenarios.md`: pasos, resultado esperado y qué mostrar en la consola de RabbitMQ, en cada BD, en `HistorialEstadoVenta` y en `movimientosStock` (8 escenarios, con la historia que habilita cada uno y un registro de ejecuciones).
 - [x] `scripts/saga/estado-saga.ps1 -VentaId <id>`: venta, historial, outbox, mensajes procesados, stock, movimientos y colas en una pantalla (sin leer `.env`).
 - [ ] **Ejecutar el guion dos veces** con Cesar y Josue cuando US-148 a US-155 y US-175 estén en `develop`, y anotar el resultado en su tabla.
 
 ### US-166 – Bitácora de sagas y operaciones (verificación transversal) · sábado 5 · 10 pts
-- [ ] Recorrer con `admin` y `vendedor`: venta, rechazo, anulación y los CRUD existentes; consultar cada BD y comprobar que `UsuarioCreacionId`, `UsuarioModificacionId` y `UsuarioAnulacionId` tienen el **Id puro del usuario en el MS Usuarios** (no el `sub` ni un GUID), también en lo que hace la saga; `HistorialEstadoVenta` y `movimientosStock` completos.
-- [ ] Comprobación de `PublicId` de la sección 4 sin resultados.
-- [ ] Cuando US-173, US-174 y US-175 estén en `develop`, **quitar lo transitorio de US-172**: la rama GUID de `GET api/usuarios/nombres` (y `GetFullNamesByKeycloakIdsAsync`), `IUsuariosApi.ObtenerNombresPorSubAsync`, la sobrecarga `Guid?` de `IAuditoriaService.ObtenerAsync` y la lectura GUID de `ResolverUsuariosHistoricoAsync`.
+- [x] Recorrer con `admin` y `vendedor`: venta, rechazo, anulación y los CRUD existentes; consultar cada BD y comprobar que `UsuarioCreacionId`, `UsuarioModificacionId` y `UsuarioAnulacionId` tienen el **Id puro del usuario en el MS Usuarios** (no el `sub` ni un GUID), también en lo que hace la saga; `HistorialEstadoVenta` y `movimientosStock` completos.
+- [x] Comprobación de `PublicId` de la sección 4 sin resultados en el código (07/12: solo quedan pruebas que verifican su **ausencia** y un aviso al equipo).
+- [x] Cuando US-173, US-174 y US-175 estén en `develop`, **quitar lo transitorio de US-172**: la rama GUID de `GET api/usuarios/nombres` (y `GetFullNamesByKeycloakIdsAsync`), `IUsuariosApi.ObtenerNombresPorSubAsync`, la sobrecarga `Guid?` de `IAuditoriaService.ObtenerAsync` y la lectura GUID de `ResolverUsuariosHistoricoAsync`.
 - [ ] Corregir o abrir tarjeta al dueño de lo que falte.
 
 ---

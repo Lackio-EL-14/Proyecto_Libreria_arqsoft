@@ -18,6 +18,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Libreria.Servicio.Ventas.Tests.Mensajeria;
 
 /// <summary>US-150 contra SQL Server real: Strategy, dominio, historial, Outbox e idempotencia.</summary>
+[Collection(VentasDbColeccion.Nombre)]
 public sealed class ManejadoresSagaSqlServerTests
 {
     private static string Cadena => Environment.GetEnvironmentVariable("ConnectionStrings__VentasDb")!;
@@ -177,8 +178,12 @@ public sealed class ManejadoresSagaSqlServerTests
         await using var conexion = new SqlConnection(Cadena);
         await conexion.OpenAsync();
         await using var comando = new SqlCommand("""
+            -- Raw string: la comilla va sin barra (con \" el LIKE no coincidía y el evento quedaba pendiente).
             DELETE FROM dbo.Outbox
-            WHERE Contenido LIKE '%\"ventaId\":' + CONVERT(nvarchar(20), @Venta1) + ',%';
+            WHERE Contenido LIKE '%"ventaId":' + CONVERT(nvarchar(20), @Venta1) + ',%'
+               OR Contenido LIKE '%"ventaId":' + CONVERT(nvarchar(20), @Venta2) + ',%'
+               OR Contenido LIKE '%"ventaId":' + CONVERT(nvarchar(20), @Venta3) + ',%'
+               OR Contenido LIKE '%"ventaId":' + CONVERT(nvarchar(20), @Venta4) + ',%';
             DELETE FROM dbo.MensajesProcesados
             WHERE MessageId IN (@Mensaje1, @Mensaje2, @Mensaje3, @Mensaje4);
             DELETE FROM dbo.HistorialEstadoVenta

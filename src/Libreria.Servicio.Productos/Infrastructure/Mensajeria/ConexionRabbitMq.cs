@@ -19,7 +19,12 @@ public sealed class ConexionRabbitMq : IDisposable
         _opciones = opciones.Value;
     }
 
-    /// <summary>La conexión abierta; si todavía no existe, la crea (lanza si RabbitMQ no responde).</summary>
+    /// <summary>
+    /// La conexión abierta; si todavía no existe, la crea (lanza si RabbitMQ no responde). Si la cerró el broker
+    /// o la red, <b>no</b> se descarta: la recuperación automática la reabre junto con sus canales y el
+    /// consumidor. Descartarla dejaría al consumidor sin canal para siempre (la cola se quedaba con 0
+    /// consumidores si el outbox intentaba publicar mientras RabbitMQ estaba caído).
+    /// </summary>
     public IConnection Obtener()
     {
         lock (_bloqueo)
@@ -27,6 +32,12 @@ public sealed class ConexionRabbitMq : IDisposable
             if (_conexion is { IsOpen: true })
             {
                 return _conexion;
+            }
+
+            if (_conexion is not null && _conexion.CloseReason?.Initiator != ShutdownInitiator.Application)
+            {
+                throw new InvalidOperationException(
+                    "RabbitMQ no está disponible: la conexión se está recuperando sola.");
             }
 
             _conexion?.Dispose();

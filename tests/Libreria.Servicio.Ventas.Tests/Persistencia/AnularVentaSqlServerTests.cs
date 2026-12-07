@@ -14,6 +14,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Libreria.Servicio.Ventas.Tests.Persistencia;
 
+[Collection(VentasDbColeccion.Nombre)]
 public sealed class AnularVentaSqlServerTests
 {
     private static string Cadena => Environment.GetEnvironmentVariable("ConnectionStrings__VentasDb")!;
@@ -167,7 +168,7 @@ public sealed class AnularVentaSqlServerTests
         await conexion.OpenAsync();
         await using var comando = new SqlCommand("""
             DELETE FROM dbo.Outbox
-            WHERE Contenido LIKE '%\"ventaId\":' + CONVERT(nvarchar(20), @VentaId) + ',%';
+            WHERE Contenido LIKE '%"ventaId":' + CONVERT(nvarchar(20), @VentaId) + ',%';
             DELETE FROM dbo.HistorialEstadoVenta WHERE VentaId = @VentaId;
             DELETE FROM dbo.DetalleVenta WHERE VentaId = @VentaId;
             DELETE FROM dbo.Venta WHERE VentaId = @VentaId;

@@ -25,13 +25,13 @@ BEGIN
                            FechaCreacion, UsuarioCreacionId, FechaModificacion, UsuarioModificacionId)
     VALUES
         (1, '5a000000-0000-0000-0000-000000000001', 1, N'9999999', N'Universidad Mayor', 390.00, N'Completada',
-         NULL, N'V', NULL, NULL, NULL,
+         NULL, N'VM', NULL, NULL, NULL,
          '2026-11-25T14:00:00', 2, '2026-11-25T14:00:03', 2),
         (2, '5a000000-0000-0000-0000-000000000002', 2, N'4567890', N'María Fernanda Quispe Choque', 160.00, N'Completada',
-         NULL, N'A', NULL, NULL, NULL,
+         NULL, N'AS', NULL, NULL, NULL,
          '2026-11-26T15:30:00', 1, '2026-11-26T15:30:02', 1),
         (3, '5a000000-0000-0000-0000-000000000003', 1, N'9999999', N'Universidad Mayor', 180.00, N'Anulada',
-         NULL, N'V', '2026-11-28T13:00:04', N'Pedido duplicado por error del cliente.', 1,
+         NULL, N'VM', '2026-11-28T13:00:04', N'Pedido duplicado por error del cliente.', 1,
          '2026-11-27T20:00:00', 2, '2026-11-28T13:00:04', 1);
     SET IDENTITY_INSERT dbo.Venta OFF;
 

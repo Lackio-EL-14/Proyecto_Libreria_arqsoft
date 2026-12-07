@@ -101,15 +101,9 @@ public sealed class UsersController : ControllerBase
             return Ok(await _getUserNamesUseCase.ExecuteAsync(userIds));
         }
 
-        if (parts.All(part => Guid.TryParse(part, out var id) && id != Guid.Empty))
-        {
-            var keycloakIds = parts.Select(part => Guid.Parse(part)).ToArray();
-            return Ok(await _getUserNamesUseCase.ExecuteAsync(keycloakIds));
-        }
-
         return Problem(
             title: "Solicitud inválida.",
-            detail: "Los identificadores deben ser números positivos (o GUID, sin mezclar formatos).",
+            detail: "Los identificadores deben ser números positivos.",
             statusCode: StatusCodes.Status400BadRequest);
     }
 

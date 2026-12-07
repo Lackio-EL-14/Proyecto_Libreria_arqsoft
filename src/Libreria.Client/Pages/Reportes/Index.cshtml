@@ -19,7 +19,7 @@
 
 <section class="form-card">
     <h2>Ventas por cliente</h2>
-    <p>Totales por cliente, sin ventas anuladas ni rechazadas.</p>
+    <p>Totales por cliente de las ventas confirmadas (sin pendientes, rechazadas ni anuladas).</p>
     <form method="post" asp-page-handler="VentasPorCliente" class="form-grid" novalidate>
         <div class="form-group">
             <label asp-for="DesdeCliente">Desde</label>
@@ -43,7 +43,7 @@
 
 <section class="form-card">
     <h2>Ventas por categoría</h2>
-    <p>Totales por categoría con gráfico de barras.</p>
+    <p>Totales por categoría de las ventas confirmadas, con gráfico de barras.</p>
     <form method="post" asp-page-handler="VentasPorCategoria" class="form-grid" novalidate>
         <div class="form-group">
             <label asp-for="DesdeCategoria">Desde</label>

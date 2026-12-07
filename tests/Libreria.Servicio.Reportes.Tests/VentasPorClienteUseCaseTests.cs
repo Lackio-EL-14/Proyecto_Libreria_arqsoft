@@ -27,6 +27,22 @@ public sealed class VentasPorClienteUseCaseTests
         Assert.Equal(new DateOnly(2026, 1, 31), ventas.Hasta);
     }
 
+    [Fact]
+    public async Task Solo_cuentan_las_ventas_confirmadas_por_la_saga()
+    {
+        var ventas = new VentasFalsas([
+            new(1, DateTime.UtcNow, 10, "", "A", 20m, "Completada", "A"),
+            new(2, DateTime.UtcNow, 10, "", "A", 7m, "Anulando", "A"),
+            new(3, DateTime.UtcNow, 10, "", "A", 100m, "Pendiente", "A")]);
+        var clientes = new ClientesFalsos([new(10, "", "Cliente A")]);
+        var caso = new ObtenerVentasPorClienteUseCase(ventas, clientes);
+
+        var resultado = await caso.EjecutarAsync(new(2026, 1, 1), new(2026, 1, 31), "Monto", true, default);
+
+        Assert.True(resultado.IsSuccess);
+        Assert.Equal(27m, Assert.Single(resultado.Valor).Monto);
+    }
+
     private sealed class VentasFalsas(IReadOnlyList<VentaReporte> datos) : IVentasReportesApi
     {
         public DateOnly? Desde { get; private set; }

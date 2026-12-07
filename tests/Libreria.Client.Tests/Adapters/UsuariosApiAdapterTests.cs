@@ -13,7 +13,6 @@ namespace Libreria.Client.Tests.Adapters;
 public sealed class UsuariosApiAdapterTests
 {
     private const int UsuarioId = 2;
-    private static readonly Guid Sub = Guid.Parse("a0000000-0000-0000-0000-000000000002");
 
     private static (UsuariosApiAdapter Adaptador, ManejadorHttpFalso Manejador) Crear(
         HttpStatusCode estado, string cuerpo = "")
@@ -85,17 +84,6 @@ public sealed class UsuariosApiAdapterTests
 
         Assert.Equal("http://localhost:5080/api/usuarios/nombres?ids=1&ids=2", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
         Assert.Equal("Vendedor Mostrador", nombres[2]);
-    }
-
-    [Fact]
-    public async Task Transitorio_los_nombres_por_sub_siguen_funcionando()
-    {
-        var (adaptador, manejador) = Crear(HttpStatusCode.OK, $$"""{"{{Sub}}":"Vendedor Mostrador"}""");
-
-        var nombres = await adaptador.ObtenerNombresPorSubAsync(new[] { Sub });
-
-        Assert.Equal($"http://localhost:5080/api/usuarios/nombres?ids={Sub}", manejador.UltimaPeticion!.RequestUri!.AbsoluteUri);
-        Assert.Equal("Vendedor Mostrador", nombres[Sub]);
     }
 
     [Fact]

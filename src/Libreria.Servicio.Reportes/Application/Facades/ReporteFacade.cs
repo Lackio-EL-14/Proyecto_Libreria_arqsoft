@@ -1,3 +1,4 @@
+using System.Globalization;
 using Libreria.Servicio.Reportes.Application.UseCases.Reportes;
 using Libreria.Servicio.Reportes.Domain;
 using Libreria.Servicio.Reportes.Domain.Reportes;
@@ -14,6 +15,9 @@ public sealed class ReporteFacade(
     IReportePdfGenerator generadorPdf,
     IReportChartRenderer chartRenderer)
 {
+    /// <summary>Mismo formato que las tablas del PDF: «1.234,50».</summary>
+    private static readonly CultureInfo Cultura = CultureInfo.GetCultureInfo("es-BO");
+
     public Task<Result<ComprobanteReporte>> ObtenerComprobanteAsync(int ventaId, CancellationToken ct) =>
         comprobante.EjecutarAsync(ventaId, ct);
 
@@ -21,16 +25,20 @@ public sealed class ReporteFacade(
     {
         var filas = comprobante.Lineas.Select(linea => (IReadOnlyList<object?>)[
             linea.Cantidad, linea.Descripcion, linea.PrecioUnitario, linea.Importe]).ToArray();
+        var datosGenerales = new[]
+        {
+            $"Venta N.º {comprobante.Id} · Fecha: {HoraBolivia.DesdeUtc(comprobante.Fecha):dd/MM/yyyy HH:mm}",
+            $"Cliente: {comprobante.ClienteRazonSocial} · CI/NIT: {comprobante.ClienteCiNit}",
+            $"Vendedor: {comprobante.VendedorIniciales} · Estado: {comprobante.Estado}"
+        };
         var resumen = new[]
         {
-            $"Venta N.º {comprobante.Id} · Fecha: {comprobante.Fecha:dd/MM/yyyy HH:mm}",
-            $"Cliente: {comprobante.ClienteRazonSocial} · CI/NIT: {comprobante.ClienteCiNit}",
-            $"Vendedor: {comprobante.VendedorIniciales}",
-            $"Estado: {comprobante.Estado}",
-            $"TOTAL: Bs {comprobante.Total:N2}",
+            $"Productos: {comprobante.Lineas.Count} · Unidades: {comprobante.Lineas.Sum(linea => linea.Cantidad)}",
+            string.Create(Cultura, $"TOTAL: Bs {comprobante.Total:N2}"),
             $"Total en literal: {ImporteEnLiteral.Convertir(comprobante.Total)}"
         };
-        return GenerarPdf("Comprobante de venta", ["Cant.", "Producto", "Precio (Bs)", "Subtotal (Bs)"], filas, resumen);
+        return GenerarPdf("Comprobante de venta", ["Cant.", "Producto", "Precio (Bs)", "Subtotal (Bs)"], filas, resumen,
+            encabezado: datosGenerales);
     }
 
     public Task<Result<IReadOnlyList<VentasPorClienteReporte>>> ObtenerVentasPorClienteAsync(
@@ -40,7 +48,8 @@ public sealed class ReporteFacade(
     public Result<byte[]> GenerarVentasPorCliente(IReadOnlyList<VentasPorClienteReporte> filas) =>
         GenerarPdf("Ventas por cliente", ["Cliente", "Monto total (Bs)"],
             filas.Select(f => (IReadOnlyList<object?>)[f.Cliente, f.Monto]).ToArray(),
-            [$"Clientes con ventas: {filas.Count}"]);
+            [$"Clientes con ventas: {filas.Count}",
+             string.Create(Cultura, $"Total vendido: Bs {filas.Sum(f => f.Monto):N2}")]);
 
     public Task<Result<IReadOnlyList<VentasPorCategoriaReporte>>> ObtenerVentasPorCategoriaAsync(
         DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCategoria.EjecutarAsync(desde, hasta, ct);
@@ -50,7 +59,7 @@ public sealed class ReporteFacade(
         var grafico = chartRenderer.Render(filas.Select(f => f.Categoria).ToArray(), filas.Select(f => f.Monto).ToArray());
         return GenerarPdf("Ventas por categoría", ["Categoría", "Total vendido (Bs)"],
             filas.Select(f => (IReadOnlyList<object?>)[f.Categoria, f.Monto]).ToArray(),
-            [$"Total vendido: Bs {filas.Sum(f => f.Monto):N2}"], grafico);
+            [string.Create(Cultura, $"Total vendido: Bs {filas.Sum(f => f.Monto):N2}")], grafico);
     }
 
     public Result<byte[]> GenerarPdf(
@@ -58,7 +67,8 @@ public sealed class ReporteFacade(
         IReadOnlyList<string> columnas,
         IReadOnlyList<IReadOnlyList<object?>> filas,
         IReadOnlyList<string>? resumen = null,
-        byte[]? grafico = null)
+        byte[]? grafico = null,
+        IReadOnlyList<string>? encabezado = null)
     {
         if (usuarioActual.UsuarioId is not > 0 || string.IsNullOrWhiteSpace(usuarioActual.NombreUsuario))
             return Result<byte[]>.Error("No se pudo identificar al usuario que genera el reporte.");
@@ -69,7 +79,8 @@ public sealed class ReporteFacade(
             DateTimeOffset.UtcNow,
             columnas,
             filas,
-            resumen);
+            resumen,
+            encabezado);
         return generadorPdf.Generar(documento, grafico);
     }
 }

@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.Common;
 using Libreria.Servicio.Ventas.Application.Models.Ventas;
 using Libreria.Servicio.Ventas.Application.Ports.Secondary;
+using Libreria.Servicio.Ventas.Domain;
 using Libreria.Servicio.Ventas.Domain.Entities;
 using Libreria.Servicio.Ventas.Infrastructure.Connection;
 
@@ -158,13 +159,14 @@ public sealed class VentaRepository : IVentaRepository
 
         if (filtro.Desde.HasValue)
         {
+            // Días de Bolivia (UTC−4) convertidos a UTC, que es como se guarda FechaCreacion.
             consulta += " AND v.FechaCreacion >= @Desde";
-            Agregar(comando, "@Desde", filtro.Desde.Value.ToDateTime(TimeOnly.MinValue), DbType.DateTime2);
+            Agregar(comando, "@Desde", HoraBolivia.InicioDelDiaUtc(filtro.Desde.Value), DbType.DateTime2);
         }
         if (filtro.Hasta.HasValue)
         {
-            consulta += " AND v.FechaCreacion <= @Hasta";
-            Agregar(comando, "@Hasta", filtro.Hasta.Value.ToDateTime(TimeOnly.MaxValue), DbType.DateTime2);
+            consulta += " AND v.FechaCreacion < @HastaExclusivo";
+            Agregar(comando, "@HastaExclusivo", HoraBolivia.InicioDelDiaUtc(filtro.Hasta.Value.AddDays(1)), DbType.DateTime2);
         }
         if (filtro.Estado.HasValue)
         {

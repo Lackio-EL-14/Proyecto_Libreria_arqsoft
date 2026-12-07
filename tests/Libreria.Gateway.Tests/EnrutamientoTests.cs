@@ -39,7 +39,7 @@ public sealed class EnrutamientoTests : IClassFixture<ServiciosFalsos>, IAsyncLi
     [InlineData("/api/marcas/paises", "productos")]
     [InlineData("/api/historico/8f6c1a52-0000-4000-8000-000000000002", "productos")]
     [InlineData("/api/usuarios", "usuarios")]
-    [InlineData("/api/usuarios/nombres?ids=8f6c1a52-0000-4000-8000-000000000003", "usuarios")]
+    [InlineData("/api/usuarios/nombres?ids=1,2", "usuarios")]
     [InlineData("/api/ventas", "ventas")]
     [InlineData("/api/ventas/3/estado", "ventas")]
     [InlineData("/api/ventas?desde=2026-11-01&estado=Completada", "ventas")]

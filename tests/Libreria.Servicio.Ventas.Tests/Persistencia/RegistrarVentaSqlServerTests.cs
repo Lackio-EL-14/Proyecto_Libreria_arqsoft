@@ -14,6 +14,7 @@ using Microsoft.Data.SqlClient;
 
 namespace Libreria.Servicio.Ventas.Tests.Persistencia;
 
+[Collection(VentasDbColeccion.Nombre)]
 public sealed class RegistrarVentaSqlServerTests
 {
     private static string Cadena => Environment.GetEnvironmentVariable("ConnectionStrings__VentasDb")!;
