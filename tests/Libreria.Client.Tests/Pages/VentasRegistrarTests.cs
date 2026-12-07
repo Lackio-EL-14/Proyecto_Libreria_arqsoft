@@ -24,6 +24,7 @@ public sealed class VentasRegistrarTests
         Assert.Contains("cliente-alta-modal", html);
         Assert.Contains("venta-confirmacion-modal", html);
         Assert.Contains("venta-registrar.js", html);
+        Assert.Contains("handler=Estado", html);
         Assert.Contains("__RequestVerificationToken", html);
     }
 
@@ -73,7 +74,8 @@ public sealed class VentasRegistrarTests
         var json = await respuesta.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(7, json.GetProperty("venta").GetProperty("id").GetInt32());
         Assert.Equal("Pendiente", json.GetProperty("venta").GetProperty("estado").GetString());
-        var peticion = Assert.Single(front.Gateway.Recibidas.Where(r => r.Metodo == "POST" && r.Ruta == "/api/ventas"));
+        Assert.Equal("/Ventas/Comprobante/7", json.GetProperty("urlComprobante").GetString());
+        var peticion = Assert.Single(front.Gateway.Recibidas, r => r.Metodo == "POST" && r.Ruta == "/api/ventas");
         using var cuerpo = JsonDocument.Parse(peticion.Cuerpo);
         Assert.Equal(solicitud, cuerpo.RootElement.GetProperty("solicitudId").GetGuid());
         Assert.Equal(2, cuerpo.RootElement.GetProperty("clienteId").GetInt32());

@@ -59,6 +59,13 @@ public sealed class RegistrarModel(IVentasApi ventas, IClientesApi clientes, IPr
             mensaje = "El cliente se registró, pero no se pudo seleccionarlo. Busque su CI/NIT." });
     }
 
+    public async Task<IActionResult> OnGetEstadoAsync(int id, CancellationToken ct)
+    {
+        if (id <= 0) return BadRequest();
+        var estado = await ventas.ObtenerEstadoAsync(id, ct);
+        return estado is null ? NotFound() : new JsonResult(estado);
+    }
+
     public async Task<IActionResult> OnPostGuardarVentaAsync([FromBody] RegistrarVentaInput? venta, CancellationToken ct)
     {
         if (!ModelState.IsValid || venta is null || venta.SolicitudId == Guid.Empty ||
@@ -72,7 +79,8 @@ public sealed class RegistrarModel(IVentasApi ventas, IClientesApi clientes, IPr
 
         var (resultado, registrada) = await ventas.RegistrarVentaAsync(venta, ct);
         if (resultado.Exitoso && registrada is { Id: > 0 })
-            return new JsonResult(new { exitoso = true, venta = registrada }) { StatusCode = 202 };
+            return new JsonResult(new { exitoso = true, venta = registrada,
+                urlComprobante = Url.Page("/Ventas/Comprobante", new { id = registrada.Id }) }) { StatusCode = 202 };
 
         var mensaje = string.Join(" ", resultado.Errores.Values);
         if (string.IsNullOrWhiteSpace(mensaje)) mensaje = "No se pudo confirmar el resultado de la venta.";

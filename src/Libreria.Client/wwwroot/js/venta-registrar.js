@@ -540,6 +540,38 @@
         if (event.detail === 0 && event.target !== modalVenta) event.stopImmediatePropagation();
     });
 
+    async function consultarEstadoVenta(id) {
+        const destino = new URL(registro.dataset.estadoUrl, window.location.origin);
+        destino.searchParams.set('id', String(id));
+        const limite = performance.now() + 20000;
+        while (performance.now() < limite) {
+            await new Promise(resolve => setTimeout(resolve, Math.min(1000, limite - performance.now())));
+            const restante = limite - performance.now();
+            if (restante <= 0) break;
+            const controlador = new AbortController();
+            const tiempo = setTimeout(() => controlador.abort(), restante);
+            try {
+                const respuesta = await fetch(destino, {
+                    signal: controlador.signal,
+                    credentials: 'same-origin',
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' }
+                });
+                if (respuesta.redirected || respuesta.status === 401 || respuesta.status === 403) break;
+                if (!respuesta.ok) continue;
+                const estado = await respuesta.json();
+                if (estado.id === id && ['Completada', 'Rechazada', 'Anulada'].includes(estado.estado)) {
+                    return estado;
+                }
+            } catch {
+                // Un fallo de lectura no autoriza repetir el POST: se sigue consultando hasta el límite.
+            } finally {
+                clearTimeout(tiempo);
+            }
+        }
+        return null;
+    }
+
     formularioVenta.addEventListener('submit', async event => {
         event.preventDefault();
         if (guardandoVenta || !solicitudVenta || !modalVenta.open) return;
@@ -561,7 +593,19 @@
         formularioVenta.setAttribute('aria-busy', 'true');
         errorConfirmacionVenta.hidden = true;
         mensajeVenta.textContent = '';
-        estadoConfirmacionVenta.textContent = 'Guardando venta…';
+        estadoConfirmacionVenta.textContent = 'Procesando venta…';
+        // Reservar la pestaña durante el gesto del usuario evita el bloqueo tras el polling.
+        let pestaña = null;
+        try {
+            pestaña = window.open('about:blank', '_blank');
+            if (pestaña) {
+                pestaña.opener = null;
+                pestaña.document.title = 'Comprobante de venta';
+                pestaña.document.body.textContent = 'Procesando venta…';
+            }
+        } catch {
+            // Si el navegador bloquea la pestaña, se ofrece el enlace al terminar.
+        }
 
         try {
             const respuesta = await fetch(formularioVenta.action, {
@@ -590,34 +634,74 @@
                 throw new Error('Respuesta de venta incompleta.');
             }
 
-            // El POST 202 acepta la solicitud; no confirma el descuento de stock.
-            // US-157 consultará el estado y abrirá el comprobante al completarse.
+            // La solicitud ya fue aceptada: nunca repetir el POST por un fallo de seguimiento.
             guardada = true;
             resultadoVentaIncierto = false;
             solicitudVenta = null;
             resumenVenta = null;
-            carrito.clear();
-            clienteSeleccionado = null;
-            renderizarCarrito();
-            actualizarCliente();
-            exitoVenta.textContent = `Solicitud de venta ${registrada.id} recibida. Estado: ${registrada.estado}. Consulte Ventas registradas.`;
-            exitoVenta.hidden = false;
-            document.getElementById('estado-productos').textContent = 'Busque nuevamente para consultar el stock actualizado.';
-            document.getElementById('estado-clientes').textContent = 'Seleccione un cliente para una nueva venta.';
+            const estado = await consultarEstadoVenta(registrada.id);
+
+            if (estado?.estado === 'Rechazada' || estado?.estado === 'Anulada') {
+                mensajeVenta.textContent = `Venta ${registrada.id} ${estado.estado.toLowerCase()}. ${estado.motivo || 'Consulte el detalle en Ventas registradas.'}`;
+                document.getElementById('estado-productos').textContent = 'Busque nuevamente para consultar el stock actualizado.';
+                document.getElementById('estado-clientes').textContent = 'Puede corregir los datos de la venta.';
+            } else {
+                // Incluso si vence el plazo, la solicitud fue aceptada: evitar una venta duplicada.
+                carrito.clear();
+                clienteSeleccionado = null;
+                campoBusquedaCliente.value = '';
+                document.getElementById('producto-nombre').value = '';
+                renderizarCarrito();
+                actualizarCliente();
+                document.getElementById('estado-productos').textContent = 'Busque nuevamente para consultar el stock actualizado.';
+                document.getElementById('estado-clientes').textContent = 'Seleccione un cliente para una nueva venta.';
+                if (estado?.estado === 'Completada') {
+                    exitoVenta.textContent = `Venta ${registrada.id} completada correctamente. `;
+                    if (resultado.urlComprobante) {
+                        const enlace = crearElemento('a', 'Ver comprobante PDF');
+                        enlace.href = resultado.urlComprobante;
+                        enlace.target = '_blank';
+                        enlace.rel = 'noopener';
+                        exitoVenta.append(enlace);
+                        try {
+                            if (pestaña && !pestaña.closed) {
+                                pestaña.location.replace(enlace.href);
+                                pestaña = null; // No cerrar la pestaña que ya muestra el PDF.
+                            }
+                        } catch {
+                            // El enlace permanece disponible.
+                        }
+                    }
+                } else {
+                    exitoVenta.textContent = `Solicitud de venta ${registrada.id} recibida. No se pudo confirmar su estado final; puede seguir pendiente. Consulte Ventas registradas antes de repetir la operación.`;
+                }
+                exitoVenta.hidden = false;
+            }
             modalVenta.close();
         } catch {
             if (!guardada) {
                 resultadoVentaIncierto = true;
                 mostrarErrorVenta('No se pudo confirmar el resultado. Se conservó la venta; reintente el guardado sin cambiar sus datos para comprobarla sin duplicarla.');
+            } else {
+                // La venta fue aceptada, incluso si falló la presentación del resultado.
+                carrito.clear();
+                clienteSeleccionado = null;
+                renderizarCarrito();
+                actualizarCliente();
+                exitoVenta.textContent = 'Solicitud recibida. Consulte Ventas registradas para comprobar su estado.';
+                exitoVenta.hidden = false;
+                modalVenta.close();
             }
         } finally {
+            if (pestaña && !pestaña.closed) pestaña.close();
             guardandoVenta = false;
             bloquearEdicionVenta(resultadoVentaIncierto);
             controlesModal.forEach((control, indice) => { control.disabled = estadosPrevios[indice]; });
             formularioVenta.setAttribute('aria-busy', 'false');
             estadoConfirmacionVenta.textContent = '';
             if (guardada) {
-                exitoVenta.focus();
+                if (exitoVenta.hidden) mensajeVenta.focus();
+                else exitoVenta.focus();
             } else {
                 errorConfirmacionVenta.focus();
             }
