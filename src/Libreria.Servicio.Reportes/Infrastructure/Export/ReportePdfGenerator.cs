@@ -47,21 +47,35 @@ public sealed class ReportePdfGenerator : IReportePdfGenerator
                             datos.Item().Text(linea).FontColor(Azul);
                     });
                 }
+                // Columnas numéricas (cantidades, N.º y montos): angostas y alineadas a la derecha.
+                var numericas = Enumerable.Range(0, documento.Columnas.Count)
+                    .Select(i => documento.Filas.Count > 0 && documento.Filas.All(f => i < f.Count && EsNumero(f[i])))
+                    .ToArray();
                 columna.Item().Table(tabla =>
                 {
                     tabla.ColumnsDefinition(definicion =>
                     {
-                        foreach (var _ in documento.Columnas) definicion.RelativeColumn();
+                        for (var i = 0; i < documento.Columnas.Count; i++)
+                        {
+                            if (numericas[i] && documento.Filas.All(f => f[i] is int)) definicion.ConstantColumn(45);
+                            else if (numericas[i]) definicion.RelativeColumn(1);
+                            else definicion.RelativeColumn(3);
+                        }
                     });
                     tabla.Header(cabecera =>
                     {
-                        foreach (var titulo in documento.Columnas)
-                            cabecera.Cell().Background(Azul).Padding(6).Text(titulo).FontColor(Colors.White).SemiBold();
+                        for (var i = 0; i < documento.Columnas.Count; i++)
+                        {
+                            var celda = cabecera.Cell().Background(Azul).Padding(6);
+                            (numericas[i] ? celda.AlignRight() : celda).Text(documento.Columnas[i]).FontColor(Colors.White).SemiBold();
+                        }
                     });
                     foreach (var fila in documento.Filas)
-                    foreach (var valor in fila)
-                        tabla.Cell().BorderBottom(0.5f).BorderColor(Borde).Padding(6)
-                            .Text(Formatear(valor));
+                    for (var i = 0; i < fila.Count; i++)
+                    {
+                        var celda = tabla.Cell().BorderBottom(0.5f).BorderColor(Borde).Padding(6);
+                        (numericas[i] ? celda.AlignRight() : celda).Text(Formatear(fila[i]));
+                    }
                 });
                 if (grafico is { Length: > 0 }) columna.Item().Image(grafico);
                 foreach (var linea in documento.Resumen ?? [])
@@ -74,8 +88,13 @@ public sealed class ReportePdfGenerator : IReportePdfGenerator
                 texto.Span(" de ");
                 texto.TotalPages();
             });
-        })).GeneratePdf();
+        }))
+        // Título del PDF: es el nombre que muestra la pestaña del navegador al abrir el comprobante.
+        .WithMetadata(new DocumentMetadata { Title = documento.Titulo, Author = "Librería", Creator = "Sistema de Gestión de Librería" })
+        .GeneratePdf();
     }
+
+    private static bool EsNumero(object? valor) => valor is int or decimal;
 
     private static string Formatear(object? valor) => valor switch
     {

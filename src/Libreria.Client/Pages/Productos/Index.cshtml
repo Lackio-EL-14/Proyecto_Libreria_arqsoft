@@ -178,8 +178,8 @@ else
                                 @producto.Stock
                             }
                         </td>
-                        <td class="num">Bs. @producto.PrecioVenta.ToString("0.00")</td>
-                        <td class="num">Bs. @producto.CostoAdquisicionActual.ToString("0.00")</td>
+                        <td class="num">@Moneda.Bs(producto.PrecioVenta)</td>
+                        <td class="num">@Moneda.Bs(producto.CostoAdquisicionActual)</td>
                         <td>
                             <div class="table-actions">
                                 @if (producto.Estado)

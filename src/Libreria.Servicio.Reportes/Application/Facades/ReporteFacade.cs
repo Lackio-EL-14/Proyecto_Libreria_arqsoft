@@ -45,22 +45,46 @@ public sealed class ReporteFacade(
         DateOnly desde, DateOnly hasta, string orden, bool descendente, CancellationToken ct) =>
         ventasPorCliente.EjecutarAsync(desde, hasta, orden, descendente, ct);
 
-    public Result<byte[]> GenerarVentasPorCliente(IReadOnlyList<VentasPorClienteReporte> filas) =>
-        GenerarPdf("Ventas por cliente", ["Cliente", "Monto total (Bs)"],
-            filas.Select(f => (IReadOnlyList<object?>)[f.Cliente, f.Monto]).ToArray(),
-            [$"Clientes con ventas: {filas.Count}",
-             string.Create(Cultura, $"Total vendido: Bs {filas.Sum(f => f.Monto):N2}")]);
+    public Result<byte[]> GenerarVentasPorCliente(
+        IReadOnlyList<VentasPorClienteReporte> filas, DateOnly desde, DateOnly hasta, string orden, bool descendente)
+    {
+        // Lista ordenada: el N.º muestra la posición de cada cliente en el orden pedido.
+        var tabla = filas.Select((f, i) => (IReadOnlyList<object?>)[i + 1, f.Cliente, f.Monto]).ToArray();
+        var criterio = string.Equals(orden, "Nombre", StringComparison.OrdinalIgnoreCase)
+            ? (descendente ? "nombre del cliente, de la Z a la A" : "nombre del cliente, de la A a la Z")
+            : (descendente ? "monto total, de mayor a menor" : "monto total, de menor a mayor");
+        var resumen = filas.Count == 0
+            ? new[] { "No hay ventas completadas en el período seleccionado." }
+            : new[]
+            {
+                $"Clientes con ventas: {filas.Count}",
+                string.Create(Cultura, $"Total vendido: Bs {filas.Sum(f => f.Monto):N2}")
+            };
+        return GenerarPdf("Ventas por cliente", ["N.º", "Cliente", "Monto total (Bs)"], tabla, resumen,
+            encabezado: [Periodo(desde, hasta), $"Ordenado por: {criterio}", "Solo ventas completadas (sin pendientes, rechazadas ni anuladas)."]);
+    }
 
     public Task<Result<IReadOnlyList<VentasPorCategoriaReporte>>> ObtenerVentasPorCategoriaAsync(
         DateOnly desde, DateOnly hasta, CancellationToken ct) => ventasPorCategoria.EjecutarAsync(desde, hasta, ct);
 
-    public Result<byte[]> GenerarVentasPorCategoria(IReadOnlyList<VentasPorCategoriaReporte> filas)
+    public Result<byte[]> GenerarVentasPorCategoria(
+        IReadOnlyList<VentasPorCategoriaReporte> filas, DateOnly desde, DateOnly hasta)
     {
-        var grafico = chartRenderer.Render(filas.Select(f => f.Categoria).ToArray(), filas.Select(f => f.Monto).ToArray());
+        // Sin ventas no se dibuja un gráfico vacío: el resumen lo dice en palabras.
+        var grafico = filas.Count == 0
+            ? null
+            : chartRenderer.Render(filas.Select(f => f.Categoria).ToArray(), filas.Select(f => f.Monto).ToArray());
+        var resumen = filas.Count == 0
+            ? new[] { "No hay ventas completadas en el período seleccionado." }
+            : new[] { string.Create(Cultura, $"Total vendido: Bs {filas.Sum(f => f.Monto):N2}") };
         return GenerarPdf("Ventas por categoría", ["Categoría", "Total vendido (Bs)"],
             filas.Select(f => (IReadOnlyList<object?>)[f.Categoria, f.Monto]).ToArray(),
-            [string.Create(Cultura, $"Total vendido: Bs {filas.Sum(f => f.Monto):N2}")], grafico);
+            resumen, grafico,
+            encabezado: [Periodo(desde, hasta), "Solo ventas completadas (sin pendientes, rechazadas ni anuladas)."]);
     }
+
+    private static string Periodo(DateOnly desde, DateOnly hasta) =>
+        $"Período: del {desde.ToString("dd/MM/yyyy", Cultura)} al {hasta.ToString("dd/MM/yyyy", Cultura)}";
 
     public Result<byte[]> GenerarPdf(
         string titulo,

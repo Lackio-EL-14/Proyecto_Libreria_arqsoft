@@ -8,7 +8,7 @@
 <div class="page-header">
     <div>
         <h1>Reportes</h1>
-        <p>Seleccione un rango de fechas para descargar el reporte en PDF.</p>
+        <p>Elija el rango de fechas (por defecto, los últimos 30 días) y descargue el reporte en PDF.</p>
     </div>
 </div>
 
@@ -34,8 +34,11 @@
             <select asp-for="Orden" asp-items="Html.GetEnumSelectList<OrdenVentasPorCliente>()" class="form-control"></select>
         </div>
         <div class="form-group">
-            <label asp-for="Descendente">Orden descendente</label>
-            <input asp-for="Descendente" type="checkbox" />
+            <span class="form-etiqueta">Sentido</span>
+            <div class="form-check">
+                <input asp-for="Descendente" type="checkbox" />
+                <label asp-for="Descendente">De mayor a menor (o de la Z a la A)</label>
+            </div>
         </div>
         <button type="submit" class="btn btn--primary">Descargar PDF</button>
     </form>

@@ -28,6 +28,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Lo que se envía a docker por la entrada estándar va en UTF-8 (tildes de los textos del script).
+$OutputEncoding = New-Object System.Text.UTF8Encoding $false
+# Y lo que devuelven sqlcmd y mongosh tambien se lee como UTF-8 (para que las tildes se vean bien).
+try { [Console]::OutputEncoding = $OutputEncoding } catch { }
 
 function Write-Titulo([string] $texto) {
     Write-Host ''
@@ -45,14 +49,19 @@ function Test-Contenedor([string] $nombre) {
 
 # Consulta SQL en ventas-db. La contraseña se lee dentro del contenedor ($MSSQL_SA_PASSWORD), nunca aquí.
 # -I activa QUOTED_IDENTIFIER (lo exigen las columnas calculadas e índices filtrados de LibreriaVentas).
-function Invoke-SqlVentas([string] $consulta) {
-    $comando = '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -I -d LibreriaVentas -W -s "|" -Q "SET NOCOUNT ON; ' + $consulta + '"'
-    docker exec ventas-db sh -c $comando
+# La consulta viaja por la entrada estándar: Windows PowerShell 5.1 quita las comillas dobles de los
+# argumentos de los programas externos, y con eso el comando llegaba roto («NOCOUNT: not found»).
+function Invoke-SqlVentas([string] $consulta, [switch] $SinEncabezado) {
+    $encabezado = if ($SinEncabezado) { '-h -1' } else { '' }
+    ("SET NOCOUNT ON; " + $consulta + "`nGO`n") |
+        docker exec -i ventas-db bash -c "SQLCMDPASSWORD=`$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -I -d LibreriaVentas -W -s '|' $encabezado -i /dev/stdin"
 }
 
 # Script JavaScript en productos-db (mongosh). Recibe el VentaId por una variable de entorno del proceso.
+# El script se copia al contenedor por la entrada estándar por el mismo motivo que la consulta SQL.
 function Invoke-MongoProductos([string] $script) {
-    docker exec -e VENTA_ID=$VentaId productos-db mongosh --quiet libreria_productos --eval $script
+    $script | docker exec -i productos-db sh -c 'cat > /tmp/estado-saga.js'
+    docker exec -e VENTA_ID=$VentaId productos-db mongosh --quiet libreria_productos --file /tmp/estado-saga.js
 }
 
 Write-Host "Estado de la saga de la venta $VentaId" -ForegroundColor Green
@@ -69,7 +78,7 @@ if (Test-Contenedor 'ventas-db') {
     Invoke-SqlVentas "SELECT CONVERT(varchar(19), Fecha, 120) AS FechaUtc, ISNULL(EstadoAnterior, N'-') AS Desde, EstadoNuevo AS Hacia, UsuarioId, ISNULL(Motivo, N'') AS Motivo, ISNULL(CONVERT(varchar(36), MessageId), N'(HTTP)') AS MessageId FROM dbo.HistorialEstadoVenta WHERE VentaId = $VentaId ORDER BY Fecha, HistorialEstadoVentaId;"
 
     Write-Titulo 'MS Ventas · outbox de esta venta'
-    Invoke-SqlVentas "SELECT RoutingKey, CASE WHEN FechaPublicacion IS NULL THEN N'PENDIENTE' ELSE N'publicado' END AS Estado, Intentos, LEFT(ISNULL(UltimoError, N''), 70) AS UltimoError, MessageId FROM dbo.Outbox WHERE Contenido LIKE N'%\""ventaId\"":$VentaId,%' ORDER BY OutboxId;"
+    Invoke-SqlVentas "SELECT RoutingKey, CASE WHEN FechaPublicacion IS NULL THEN N'PENDIENTE' ELSE N'publicado' END AS Estado, Intentos, LEFT(ISNULL(UltimoError, N''), 70) AS UltimoError, MessageId FROM dbo.Outbox WHERE Contenido LIKE N'%`"ventaId`":$VentaId,%' ORDER BY OutboxId;"
 
     Write-Titulo 'MS Ventas · últimos mensajes procesados (idempotencia)'
     Invoke-SqlVentas "SELECT TOP (5) CONVERT(varchar(19), FechaProcesado, 120) AS FechaUtc, RoutingKey, MessageId FROM dbo.MensajesProcesados ORDER BY FechaProcesado DESC;"
@@ -81,8 +90,8 @@ if (Test-Contenedor 'productos-db') {
     # Los ProductoId de la venta salen de ventas-db (texto plano, uno por línea).
     $productos = @()
     if (Test-Contenedor 'ventas-db') {
-        $productos = @(docker exec ventas-db sh -c ('/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -d LibreriaVentas -h -1 -W -Q "SET NOCOUNT ON; SELECT ProductoId FROM dbo.DetalleVenta WHERE VentaId = ' + $VentaId + ';"') |
-            Where-Object { $_ -match '^[0-9a-f]{24}$' })
+        $productos = @(Invoke-SqlVentas "SELECT ProductoId FROM dbo.DetalleVenta WHERE VentaId = $VentaId;" -SinEncabezado |
+            ForEach-Object { "$_".Trim() } | Where-Object { $_ -match '^[0-9a-f]{24}$' })
     }
 
     $listaIds = ($productos | ForEach-Object { "'$_'" }) -join ','

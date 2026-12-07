@@ -33,7 +33,7 @@ public sealed class ReportesController(ReporteFacade reportes) : ControllerBase
             return Result.Error("Debe indicar las fechas desde y hasta.").AProblemDetails();
         var datos = await reportes.ObtenerVentasPorClienteAsync(desde.Value, hasta.Value, orden, descendente, ct);
         if (datos.IsError) return datos.AProblemDetails();
-        var pdf = reportes.GenerarVentasPorCliente(datos.Valor);
+        var pdf = reportes.GenerarVentasPorCliente(datos.Valor, desde.Value, hasta.Value, orden, descendente);
         return pdf.AActionResult(bytes => File(bytes, "application/pdf", "ventas-por-cliente.pdf"));
     }
 
@@ -46,7 +46,7 @@ public sealed class ReportesController(ReporteFacade reportes) : ControllerBase
             return Result.Error("Debe indicar las fechas desde y hasta.").AProblemDetails();
         var datos = await reportes.ObtenerVentasPorCategoriaAsync(desde.Value, hasta.Value, ct);
         if (datos.IsError) return datos.AProblemDetails();
-        var pdf = reportes.GenerarVentasPorCategoria(datos.Valor);
+        var pdf = reportes.GenerarVentasPorCategoria(datos.Valor, desde.Value, hasta.Value);
         return pdf.AActionResult(bytes => File(bytes, "application/pdf", "ventas-por-categoria.pdf"));
     }
 }
