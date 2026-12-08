@@ -1,17 +1,27 @@
+using System.Security.Claims;
 using Libreria.Servicio.Proveedores.Application.Ports.Secondary;
 
 namespace Libreria.Servicio.Proveedores.Infrastructure.Seguridad;
 
-/// <summary>Identidad de auditoria obtenida exclusivamente del JWT validado.</summary>
 public sealed class UsuarioActualDesdeToken(IHttpContextAccessor accessor) : IUsuarioActual
 {
-    private System.Security.Claims.ClaimsPrincipal? Principal =>
+    private static readonly char[] Separators = [' ', '.', '_', '-'];
+
+    private ClaimsPrincipal? Principal =>
         accessor.HttpContext?.User is { Identity.IsAuthenticated: true } user ? user : null;
 
-    public Guid? UsuarioId => Guid.TryParse(Principal?.FindFirst("sub")?.Value, out var id)
-        && id != Guid.Empty ? id : null;
-    public string? NombreUsuario => Principal?.FindFirst("preferred_username")?.Value;
-    public string? Iniciales => string.IsNullOrWhiteSpace(NombreUsuario) ? null
-        : new string(NombreUsuario.Split(new[] { ' ', '.', '_', '-' }, StringSplitOptions.RemoveEmptyEntries)
-            .Take(2).Select(p => char.ToUpperInvariant(p[0])).ToArray());
+    public int? UsuarioId => Principal.ObtenerUsuarioId();
+
+    public string? NombreUsuario => Principal?.FindFirst(ClaimsUsuario.NombreUsuario)?.Value;
+
+    public string? Iniciales => BuildInitials(NombreUsuario);
+
+    private static string? BuildInitials(string? username) =>
+        string.IsNullOrWhiteSpace(username)
+            ? null
+            : new string(username
+                .Split(Separators, StringSplitOptions.RemoveEmptyEntries)
+                .Take(2)
+                .Select(part => char.ToUpperInvariant(part[0]))
+                .ToArray());
 }

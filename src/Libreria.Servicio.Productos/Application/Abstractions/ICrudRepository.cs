@@ -6,8 +6,8 @@ public interface ICrudRepository<TEntity> where TEntity : class
 {
     Task<IReadOnlyList<TEntity>> ObtenerActivasAsync(string? busqueda = null);
 
-    Task<TEntity?> ObtenerPorPublicIdAsync(
-        Guid publicId,
+    Task<TEntity?> ObtenerPorIdAsync(
+        string id,
         bool estadoEsperado);
 
     Task CrearAsync(TEntity entidad);
@@ -15,13 +15,13 @@ public interface ICrudRepository<TEntity> where TEntity : class
     Task<bool> ActualizarAsync(TEntity entidad);
 
     Task<bool> CambiarEstadoAsync(
-        Guid publicId,
+        string id,
         bool nuevoEstado);
 
     Task<bool> ExisteValorAsync(
         string campo,
         string valor,
-        Guid? excluirPublicId = null);
+        string? excluirId = null);
 
-    Task<bool> TieneRelacionesAsync(Guid publicId);
+    Task<bool> TieneRelacionesAsync(string id);
 }

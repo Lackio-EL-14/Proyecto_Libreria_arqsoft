@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Libreria.Client.DTOs.Productos;
 
-// Formulario de alta y edición. Los números y GUID son anulables para que un campo vacío
+// Formulario de alta y edición. Los números y los identificadores son anulables para que un campo vacío
 // muestre su mensaje propio y no «The value '' is invalid.» (pruebas del 22/11, C3).
 // Los textos coinciden con ProductoValidator del MS Productos, que vuelve a validar todo.
 public class ProductoInput
@@ -45,14 +45,16 @@ public class ProductoInput
 
     [Display(Name = "Categoría")]
     [Required(ErrorMessage = "Seleccione una categoría.")]
-    public Guid? CategoriaPublicId { get; set; }
+    [RegularExpression("^[0-9a-f]{24}$", ErrorMessage = "Seleccione una categoría válida.")]
+    public string? CategoriaId { get; set; }
 
     [Display(Name = "Marca")]
     [Required(ErrorMessage = "Seleccione una marca.")]
-    public Guid? MarcaPublicId { get; set; }
+    [RegularExpression("^[0-9a-f]{24}$", ErrorMessage = "Seleccione una marca válida.")]
+    public string? MarcaId { get; set; }
 }
 
-// Cuerpo de POST/PUT api/productos: el mismo JSON de siempre (contrato sin cambios).
+// Cuerpo de POST/PUT api/productos: usa los identificadores puros de Productos.
 // Solo se arma después de validar el formulario, así que los campos obligatorios ya tienen valor.
 public sealed record ProductoCuerpoDto(
     string Nombre,
@@ -62,8 +64,8 @@ public sealed record ProductoCuerpoDto(
     int Stock,
     decimal PrecioVenta,
     decimal CostoAdquisicion,
-    Guid CategoriaPublicId,
-    Guid MarcaPublicId)
+    string CategoriaId,
+    string MarcaId)
 {
     public static ProductoCuerpoDto Desde(ProductoInput input) => new(
         input.Nombre,
@@ -73,27 +75,27 @@ public sealed record ProductoCuerpoDto(
         input.Stock ?? 0,
         input.PrecioVenta ?? 0,
         input.CostoAdquisicion ?? 0,
-        input.CategoriaPublicId ?? Guid.Empty,
-        input.MarcaPublicId ?? Guid.Empty);
+        input.CategoriaId ?? string.Empty,
+        input.MarcaId ?? string.Empty);
 }
 
 public record CategoriaOptionDto(
-    Guid PublicId,
+    string Id,
     string Nombre);
 
 public record MarcaOptionDto(
-    Guid PublicId,
+    string Id,
     string Nombre);
 
 public record ProductoListItemDto(
-    Guid PublicId,
+    string Id,
     string Nombre,
     int Stock,
     decimal PrecioVenta,
     decimal CostoAdquisicionActual,
-    Guid CategoriaPublicId,
+    string CategoriaId,
     string Categoria,
-    Guid MarcaPublicId,
+    string MarcaId,
     string Marca,
     bool EsPerecedero,
     bool Estado);
@@ -108,7 +110,7 @@ public record ProductoFormularioDto(
     IReadOnlyList<MarcaOptionDto> Marcas);
 
 public record ProductoDetalleDto(
-    Guid PublicId,
+    string Id,
     string Nombre,
     string? DescripcionEspecifica,
     bool EsPerecedero,
@@ -116,13 +118,13 @@ public record ProductoDetalleDto(
     int Stock,
     decimal PrecioVenta,
     decimal CostoAdquisicionActual,
-    Guid CategoriaPublicId,
+    string CategoriaId,
     string Categoria,
-    Guid MarcaPublicId,
+    string MarcaId,
     string Marca,
-    Guid? UsuarioCreacionId,
+    int? UsuarioCreacionId,
     DateTime FechaCreacion,
-    Guid? UsuarioModificacionId,
+    int? UsuarioModificacionId,
     DateTime? FechaModificacion);
 
 public record ProductoEdicionDto(

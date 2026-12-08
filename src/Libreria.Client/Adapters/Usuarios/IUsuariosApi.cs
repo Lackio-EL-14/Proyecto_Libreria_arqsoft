@@ -21,14 +21,6 @@ public interface IUsuariosApi
         IEnumerable<int> usuarioIds,
         CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Transitorio hasta US-173, US-174 y US-175: nombres por el <c>sub</c> de Keycloak, para la auditoría
-    /// que Clientes, Proveedores y Productos todavía guardan con ese GUID.
-    /// </summary>
-    Task<IReadOnlyDictionary<Guid, string>> ObtenerNombresPorSubAsync(
-        IEnumerable<Guid> subs,
-        CancellationToken cancellationToken = default);
-
     /// <summary>Listado sin contraseñas; el MS filtra por estado y ordena (orden = nombre, usuario, correo, rol o estado).</summary>
     Task<IReadOnlyList<UserListItemDto>> ObtenerUsuariosAsync(
         string? estado = null,

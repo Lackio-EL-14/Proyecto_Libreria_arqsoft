@@ -5,14 +5,13 @@ using Libreria.Servicio.Clientes.Domain;
 
 namespace Libreria.Servicio.Clientes.Tests.Fakes;
 
-/// <summary>Repositorio en memoria que imita las reglas de la tabla (CI/NIT único).</summary>
 public sealed class ClienteRepositoryFalso : IClienteRepository
 {
-    public static readonly Guid UsuarioPrueba = Guid.Parse("a0000000-0000-0000-0000-000000000001");
+    public const int UsuarioPrueba = 1;
 
     private readonly List<Cliente> _clientes = new();
+    private int _nextId = 1;
 
-    /// <summary>Simula que otro usuario ganó la carrera: el siguiente INSERT/UPDATE choca con 1062.</summary>
     public bool SimularDuplicadoEnEscritura { get; set; }
 
     public IReadOnlyList<Cliente> Clientes => _clientes;
@@ -21,13 +20,13 @@ public sealed class ClienteRepositoryFalso : IClienteRepository
     {
         var cliente = new Cliente
         {
-            ClienteId = _clientes.Count + 1,
-            PublicId = Guid.NewGuid(),
+            ClienteId = _nextId++,
             CiNit = ciNit,
             RazonSocial = razonSocial,
             Correo = correo,
             Estado = estado,
-            FechaCreacion = DateTime.Now
+            FechaCreacion = DateTime.UtcNow,
+            UsuarioCreacionId = UsuarioPrueba
         };
         _clientes.Add(cliente);
         return cliente;
@@ -35,23 +34,19 @@ public sealed class ClienteRepositoryFalso : IClienteRepository
 
     public Task<IReadOnlyList<Cliente>> ListarAsync(FiltroClientes filtro)
     {
-        var consulta = _clientes.Where(c => filtro.Estado is null || c.Estado == filtro.Estado);
-        if (!string.IsNullOrWhiteSpace(filtro.Busqueda))
-        {
-            consulta = consulta.Where(c => c.CiNit.Contains(filtro.Busqueda) || c.RazonSocial.Contains(filtro.Busqueda));
-        }
-
-        return Task.FromResult<IReadOnlyList<Cliente>>(consulta.OrderBy(c => c.RazonSocial).ToList());
+        var query = _clientes.Where(c => MatchesState(c, filtro.Estado));
+        query = ApplySearch(query, filtro.Busqueda);
+        return Task.FromResult<IReadOnlyList<Cliente>>(query.OrderBy(c => c.RazonSocial).ToList());
     }
 
-    public Task<Cliente?> ObtenerPorPublicIdAsync(Guid publicId) =>
-        Task.FromResult(Copia(_clientes.SingleOrDefault(c => c.PublicId == publicId)));
+    public Task<Cliente?> ObtenerPorIdAsync(int id) =>
+        Task.FromResult(Clone(_clientes.SingleOrDefault(c => c.ClienteId == id)));
 
     public Task CrearAsync(Cliente entidad)
     {
-        LanzarSiDuplicado(entidad.CiNit, excluir: null);
-        entidad.ClienteId = _clientes.Count + 1;
-        entidad.FechaCreacion = DateTime.Now;
+        ThrowIfDuplicate(entidad.CiNit, excludeId: null);
+        entidad.ClienteId = _nextId++;
+        entidad.FechaCreacion = DateTime.UtcNow;
         entidad.UsuarioCreacionId = UsuarioPrueba;
         _clientes.Add(entidad);
         return Task.CompletedTask;
@@ -59,52 +54,62 @@ public sealed class ClienteRepositoryFalso : IClienteRepository
 
     public Task<bool> ActualizarAsync(Cliente entidad)
     {
-        var actual = _clientes.SingleOrDefault(c => c.PublicId == entidad.PublicId && c.Estado);
-        if (actual is null)
+        var existing = _clientes.SingleOrDefault(c => c.ClienteId == entidad.ClienteId && c.Estado);
+        if (existing is null)
         {
             return Task.FromResult(false);
         }
 
-        LanzarSiDuplicado(entidad.CiNit, excluir: entidad.PublicId);
-        actual.CiNit = entidad.CiNit;
-        actual.RazonSocial = entidad.RazonSocial;
-        actual.Correo = entidad.Correo;
-        actual.FechaModificacion = DateTime.Now;
-        actual.UsuarioModificacionId = UsuarioPrueba;
+        ThrowIfDuplicate(entidad.CiNit, excludeId: entidad.ClienteId);
+        existing.CiNit = entidad.CiNit;
+        existing.RazonSocial = entidad.RazonSocial;
+        existing.Correo = entidad.Correo;
+        existing.FechaModificacion = DateTime.UtcNow;
+        existing.UsuarioModificacionId = UsuarioPrueba;
         return Task.FromResult(true);
     }
 
-    public Task<bool> CambiarEstadoAsync(Guid publicId, bool nuevoEstado)
+    public Task<bool> CambiarEstadoAsync(int id, bool nuevoEstado)
     {
-        var actual = _clientes.SingleOrDefault(c => c.PublicId == publicId);
-        if (actual is null)
+        var existing = _clientes.SingleOrDefault(c => c.ClienteId == id);
+        if (existing is null)
         {
             return Task.FromResult(false);
         }
 
-        actual.Estado = nuevoEstado;
-        actual.UsuarioModificacionId = UsuarioPrueba;
+        existing.Estado = nuevoEstado;
+        existing.UsuarioModificacionId = UsuarioPrueba;
         return Task.FromResult(true);
     }
 
-    public Task<bool> ExisteValorAsync(string columna, string valor, Guid? excluirPublicId = null) =>
-        Task.FromResult(_clientes.Any(c =>
-            string.Equals(c.CiNit, valor, StringComparison.OrdinalIgnoreCase) && c.PublicId != excluirPublicId));
+    public Task<bool> ExisteValorAsync(string columna, string valor, int? excluirId = null) =>
+        Task.FromResult(_clientes.Any(c => MatchesDuplicate(c, valor, excluirId)));
 
+    private static bool MatchesState(Cliente cliente, bool? estado) =>
+        estado is null || cliente.Estado == estado;
 
-    private void LanzarSiDuplicado(string ciNit, Guid? excluir)
+    private static IEnumerable<Cliente> ApplySearch(IEnumerable<Cliente> query, string? search) =>
+        string.IsNullOrWhiteSpace(search)
+            ? query
+            : query.Where(c => MatchesSearch(c, search));
+
+    private static bool MatchesSearch(Cliente cliente, string search) =>
+        cliente.CiNit.Contains(search) || cliente.RazonSocial.Contains(search);
+
+    private static bool MatchesDuplicate(Cliente cliente, string ciNit, int? excludeId) =>
+        string.Equals(cliente.CiNit, ciNit, StringComparison.OrdinalIgnoreCase) && cliente.ClienteId != excludeId;
+
+    private void ThrowIfDuplicate(string ciNit, int? excludeId)
     {
-        if (SimularDuplicadoEnEscritura || _clientes.Any(c => c.CiNit == ciNit && c.PublicId != excluir))
+        if (SimularDuplicadoEnEscritura || _clientes.Any(c => MatchesDuplicate(c, ciNit, excludeId)))
         {
             throw new ValorDuplicadoException(IClienteRepository.ColumnaCiNit);
         }
     }
 
-    // Devuelve una copia, como haría la BD: el servicio no puede cambiar la «fila» sin llamar al repositorio.
-    private static Cliente? Copia(Cliente? c) => c is null ? null : new Cliente
+    private static Cliente? Clone(Cliente? c) => c is null ? null : new Cliente
     {
         ClienteId = c.ClienteId,
-        PublicId = c.PublicId,
         CiNit = c.CiNit,
         RazonSocial = c.RazonSocial,
         Correo = c.Correo,
@@ -116,7 +121,6 @@ public sealed class ClienteRepositoryFalso : IClienteRepository
     };
 }
 
-/// <summary>Fábrica de prueba: siempre entrega el mismo repositorio en memoria.</summary>
 public sealed class ClienteRepositoryFactoryFalsa : ClienteRepositoryFactory
 {
     public ClienteRepositoryFactoryFalsa(ClienteRepositoryFalso repositorio)
@@ -133,4 +137,11 @@ public sealed class ClienteRepositoryFactoryFalsa : ClienteRepositoryFactory
         VecesUsada++;
         return Repositorio;
     }
+}
+
+public sealed class FakeCurrentUser(int? usuarioId = ClienteRepositoryFalso.UsuarioPrueba) : IUsuarioActual
+{
+    public int? UsuarioId { get; set; } = usuarioId;
+    public string? NombreUsuario => "admin";
+    public string? Iniciales => "A";
 }

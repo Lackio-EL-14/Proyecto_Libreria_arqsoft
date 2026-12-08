@@ -1,0 +1,117 @@
+@model bool
+
+<dialog id="venta-detalle-modal" class="confirmation-modal modal--ancha" aria-labelledby="venta-detalle-titulo" aria-modal="true">
+    <div class="confirmation-modal__content">
+        <header class="confirmation-modal__header">
+            <h2 id="venta-detalle-titulo">Detalle de venta</h2>
+            <button type="button" class="confirmation-modal__close" data-confirm-close aria-label="Cerrar ventana">&times;</button>
+        </header>
+
+        <div class="confirmation-modal__body ventas-detalle-cuerpo">
+            <div id="venta-detalle-cargando" class="ventas-estado-mensaje">Cargando información de la venta...</div>
+            <div id="venta-detalle-error" class="mensaje mensaje--error ventas-oculto" role="alert"></div>
+
+            <div id="venta-detalle-contenido" class="ventas-oculto">
+                <dl class="ficha ventas-detalle-resumen">
+                    <div>
+                        <dt>Número</dt>
+                        <dd id="detalle-numero"></dd>
+                    </div>
+                    <div>
+                        <dt>Estado</dt>
+                        <dd><span id="detalle-estado-badge" class="badge"></span></dd>
+                    </div>
+                    <div>
+                        <dt>Fecha de registro</dt>
+                        <dd id="detalle-fecha"></dd>
+                    </div>
+                    <div>
+                        <dt>Vendedor</dt>
+                        <dd id="detalle-vendedor"></dd>
+                    </div>
+                    <div>
+                        <dt>Cliente</dt>
+                        <dd id="detalle-cliente"></dd>
+                    </div>
+                    <div>
+                        <dt>CI / NIT</dt>
+                        <dd id="detalle-cinit"></dd>
+                    </div>
+                    <div>
+                        <dt>Total</dt>
+                        <dd id="detalle-total" class="ficha__precio"></dd>
+                    </div>
+                    @if (Model)
+                    {
+                        <div id="detalle-ganancia-bloque">
+                            <dt>Ganancia total</dt>
+                            <dd id="detalle-ganancia" class="ficha__precio"></dd>
+                        </div>
+                    }
+                </dl>
+
+                <div id="detalle-motivo-bloque" class="ventas-motivo ventas-oculto">
+                    <strong id="detalle-motivo-titulo">Motivo</strong>
+                    <p id="detalle-motivo-texto"></p>
+                    <small id="detalle-motivo-meta"></small>
+                </div>
+
+                <section class="ventas-seccion">
+                    <h3>Productos incluidos</h3>
+                    <div class="table-container">
+                        <table class="tabla-compacta">
+                            <thead>
+                                <tr>
+                                    <th>Producto</th>
+                                    <th class="num">Cantidad</th>
+                                    <th class="num">Precio unitario</th>
+                                    <th class="num">Importe</th>
+                                    @if (Model)
+                                    {
+                                        <th class="num">Ganancia</th>
+                                    }
+                                </tr>
+                            </thead>
+                            <tbody id="detalle-lineas-cuerpo"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="ventas-seccion">
+                    <h3>Auditoría</h3>
+                    <dl class="ficha ventas-detalle-auditoria">
+                        <div>
+                            <dt>Registrado por</dt>
+                            <dd id="detalle-creado-por"></dd>
+                        </div>
+                        <div id="detalle-modificado-bloque" class="ventas-oculto">
+                            <dt>Última modificación</dt>
+                            <dd id="detalle-modificado-por"></dd>
+                        </div>
+                    </dl>
+                </section>
+
+                <section class="ventas-seccion">
+                    <h3>Historial de estados</h3>
+                    <div class="table-container">
+                        <table class="tabla-compacta">
+                            <thead>
+                                <tr>
+                                    <th>Fecha</th>
+                                    <th>Transición</th>
+                                    <th>Usuario</th>
+                                    <th>Motivo</th>
+                                </tr>
+                            </thead>
+                            <tbody id="detalle-historial-cuerpo"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <footer class="confirmation-modal__actions">
+            <button type="button" class="btn btn--secondary" data-confirm-close>Cerrar</button>
+        </footer>
+    </div>
+</dialog>

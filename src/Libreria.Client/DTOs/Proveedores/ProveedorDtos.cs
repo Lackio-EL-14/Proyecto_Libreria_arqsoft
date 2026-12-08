@@ -3,8 +3,6 @@ using Libreria.Client.Validacion;
 
 namespace Libreria.Client.DTOs.Proveedores;
 
-// Alta y edición de proveedores. Los mensajes son los mismos de ProveedorValidator del
-// MS Proveedores, que vuelve a validar todo (pruebas del 22/11, B2).
 public sealed class ProveedorInput
 {
     [Display(Name = "NIT")]
@@ -48,7 +46,7 @@ public sealed class ProveedorInput
 }
 
 public sealed record ProveedorDetalleDto(
-    Guid PublicId,
+    int Id,
     string Nit,
     string RazonSocial,
     string? Telefono,
@@ -59,9 +57,9 @@ public sealed record ProveedorDetalleDto(
     string? TelefonoContacto,
     string? CorreoContacto,
     DateTime FechaCreacion,
-    Guid? UsuarioCreacionId,
+    int? UsuarioCreacionId,
     DateTime? FechaModificacion,
-    Guid? UsuarioModificacionId);
+    int? UsuarioModificacionId);
 
 public enum EstadoFiltroProveedores
 {

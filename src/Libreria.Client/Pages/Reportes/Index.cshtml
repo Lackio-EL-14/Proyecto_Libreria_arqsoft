@@ -1,0 +1,61 @@
+@page
+@model Libreria.Client.Pages.Reportes.IndexModel
+@using Libreria.Client.DTOs.Reportes
+@{
+    ViewData["Title"] = "Reportes";
+}
+
+<div class="page-header">
+    <div>
+        <h1>Reportes</h1>
+        <p>Elija el rango de fechas (por defecto, los últimos 30 días) y descargue el reporte en PDF.</p>
+    </div>
+</div>
+
+@if (Model.MensajeError is not null)
+{
+    <div class="mensaje mensaje--error" role="alert">@Model.MensajeError</div>
+}
+
+<section class="form-card">
+    <h2>Ventas por cliente</h2>
+    <p>Totales por cliente de las ventas confirmadas (sin pendientes, rechazadas ni anuladas).</p>
+    <form method="post" asp-page-handler="VentasPorCliente" class="form-grid" novalidate>
+        <div class="form-group">
+            <label asp-for="DesdeCliente">Desde</label>
+            <input asp-for="DesdeCliente" type="date" class="form-control" />
+        </div>
+        <div class="form-group">
+            <label asp-for="HastaCliente">Hasta</label>
+            <input asp-for="HastaCliente" type="date" class="form-control" />
+        </div>
+        <div class="form-group">
+            <label asp-for="Orden">Ordenar por</label>
+            <select asp-for="Orden" asp-items="Html.GetEnumSelectList<OrdenVentasPorCliente>()" class="form-control"></select>
+        </div>
+        <div class="form-group">
+            <span class="form-etiqueta">Sentido</span>
+            <div class="form-check">
+                <input asp-for="Descendente" type="checkbox" />
+                <label asp-for="Descendente">De mayor a menor (o de la Z a la A)</label>
+            </div>
+        </div>
+        <button type="submit" class="btn btn--primary">Descargar PDF</button>
+    </form>
+</section>
+
+<section class="form-card">
+    <h2>Ventas por categoría</h2>
+    <p>Totales por categoría de las ventas confirmadas, con gráfico de barras.</p>
+    <form method="post" asp-page-handler="VentasPorCategoria" class="form-grid" novalidate>
+        <div class="form-group">
+            <label asp-for="DesdeCategoria">Desde</label>
+            <input asp-for="DesdeCategoria" type="date" class="form-control" />
+        </div>
+        <div class="form-group">
+            <label asp-for="HastaCategoria">Hasta</label>
+            <input asp-for="HastaCategoria" type="date" class="form-control" />
+        </div>
+        <button type="submit" class="btn btn--primary">Descargar PDF</button>
+    </form>
+</section>

@@ -1,0 +1,170 @@
+@page
+@model Libreria.Client.Pages.Ventas.IndexModel
+@using System.Globalization
+@using Libreria.Client.DTOs.Ventas
+
+@{
+    ViewData["Title"] = "Ventas registradas";
+    var rutaRegistrar = Url.Page("/Ventas/Registrar");
+    var rutaActual = Model.RutaActual();
+    var columnas = new (OrdenVentas Orden, string Titulo, string Clase)[]
+    {
+        (OrdenVentas.Fecha, "Fecha", string.Empty),
+        (OrdenVentas.Cliente, "Cliente", string.Empty),
+        (OrdenVentas.Total, "Total", "num")
+    };
+}
+
+<link rel="stylesheet" href="~/css/ventas-index.css" asp-append-version="true" />
+
+<div class="page-header">
+    <div>
+        <h1>Ventas registradas</h1>
+        <p>Consulte el historial de ventas, su estado y el detalle completo de cada operación.</p>
+    </div>
+    <div class="page-header__acciones">
+        <a asp-page="./Index" asp-all-route-data="rutaActual" class="btn btn--secondary" title="Volver a consultar el listado con los mismos filtros">Actualizar</a>
+        @if (rutaRegistrar is not null)
+        {
+            <a href="@rutaRegistrar" class="btn btn--primary"><partial name="_Icono" model="@("mas")" /> Registrar venta</a>
+        }
+    </div>
+</div>
+
+@if (TempData["MensajeExito"] is string exito)
+{
+    <div class="mensaje mensaje--exito" role="status">@exito</div>
+}
+@if (TempData["MensajeError"] is string errorTemp)
+{
+    <div class="mensaje mensaje--error" role="alert">@errorTemp</div>
+}
+@if (!string.IsNullOrWhiteSpace(Model.MensajeErrorFiltro))
+{
+    <div class="mensaje mensaje--error" role="alert">@Model.MensajeErrorFiltro</div>
+}
+
+<div id="ventas-aviso-seguimiento" class="mensaje ventas-oculto" role="status"></div>
+
+<form method="get" class="filtro-barra ventas-filtros" novalidate>
+    <input type="hidden" name="orden" value="@Model.Orden" />
+    <input type="hidden" name="descendente" value="@Model.Descendente.ToString().ToLowerInvariant()" />
+
+    <div class="form-group">
+        <label for="desde">Fecha desde</label>
+        <input type="date" id="desde" name="desde" class="form-control" value="@(Model.Desde?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" />
+    </div>
+
+    <div class="form-group">
+        <label for="hasta">Fecha hasta</label>
+        <input type="date" id="hasta" name="hasta" class="form-control" value="@(Model.Hasta?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" />
+    </div>
+
+    <div class="form-group filtro-barra__estado">
+        <label for="estado">Estado</label>
+        <select id="estado" name="estado" class="form-control">
+            <option value="" selected="@(string.IsNullOrWhiteSpace(Model.Estado))">Todos</option>
+            @foreach (var estado in EstadosVenta.Todos)
+            {
+                <option value="@estado" selected="@(string.Equals(Model.Estado, estado, StringComparison.OrdinalIgnoreCase))">@estado</option>
+            }
+        </select>
+    </div>
+
+    <div class="filtro-barra__acciones">
+        <button type="submit" class="btn btn--secondary">Buscar</button>
+        @if (Model.HayFiltros)
+        {
+            <a asp-page="./Index" class="btn btn--secondary">Limpiar</a>
+        }
+    </div>
+</form>
+
+@if (Model.Ventas.Count == 0)
+{
+    <div class="estado-vacio">
+        <partial name="_Icono" model="@("ventas")" />
+        @if (Model.HayFiltros)
+        {
+            <p>No se encontraron ventas con los filtros aplicados. Revise los criterios o pulse «Limpiar».</p>
+        }
+        else
+        {
+            <p>No hay ventas registradas para mostrar.</p>
+            @if (rutaRegistrar is not null)
+            {
+                <a href="@rutaRegistrar" class="btn btn--primary"><partial name="_Icono" model="@("mas")" /> Registrar venta</a>
+            }
+        }
+    </div>
+}
+else
+{
+    <p class="tabla-resumen" role="status">Se muestran @Model.Ventas.Count @(Model.Ventas.Count == 1 ? "venta" : "ventas").</p>
+    <div class="table-container" data-ventas-tabla data-detalle-url="@Url.Page("./Index", "Detalle")" data-estado-url="@Url.Page("./Index", "Estado")" data-hay-en-proceso="@Model.TieneVentasEnProceso.ToString().ToLowerInvariant()">
+        <table>
+            <thead>
+                <tr>
+                    <th>N.º</th>
+                    @foreach (var columna in columnas)
+                    {
+                        <th class="@columna.Clase" aria-sort="@Model.AriaSort(columna.Orden)">
+                            <a asp-page="./Index" asp-all-route-data="Model.RutaOrden(columna.Orden)" class="tabla-orden" title="Ordenar por @columna.Titulo.ToLowerInvariant()">
+                                @columna.Titulo <span aria-hidden="true">@Model.IndicadorOrden(columna.Orden)</span>
+                            </a>
+                        </th>
+                    }
+                    <th>Vendedor</th>
+                    <th>Estado</th>
+                    <th class="col-acciones">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var venta in Model.Ventas)
+                {
+                    var idProtegido = Model.ProtegerId(venta.Id);
+                    var esFinal = EstadosVenta.EsFinal(venta.Estado);
+                    var urlComprobante = Model.PuedeVerComprobante(venta)
+                        ? Url.Page("/Ventas/Comprobante", new { id = venta.Id })
+                        : null;
+                    <tr data-venta-fila data-venta-id="@idProtegido" data-venta-numero="@venta.Id" data-venta-estado="@venta.Estado" data-venta-final="@esFinal.ToString().ToLowerInvariant()">
+                        <td>#@venta.Id</td>
+                        <td>@FechaLocal.Mostrar(venta.FechaCreacion)</td>
+                        <td class="celda-principal">
+                            @venta.ClienteRazonSocial
+                            <small class="ventas-subtexto">CI / NIT: @venta.ClienteCiNit</small>
+                        </td>
+                        <td class="num">@Moneda.Bs(venta.Total)</td>
+                        <td>@venta.VendedorIniciales</td>
+                        <td>
+                            <span class="badge @Model.EstadoBadgeClass(venta.Estado)" data-venta-badge>@venta.Estado</span>
+                        </td>
+                        <td>
+                            <div class="table-actions">
+                                <button type="button" class="btn-table" data-detalle-trigger data-venta-id="@idProtegido">Ver detalle</button>
+                                @if (urlComprobante is not null)
+                                {
+                                    <a href="@urlComprobante" target="_blank" rel="noopener" class="btn-table">Comprobante</a>
+                                }
+                                @if (Model.PuedeAnular(venta))
+                                {
+                                    <button type="button" class="btn-table btn-table--danger" data-anular-trigger data-venta-id="@idProtegido" data-venta-numero="@venta.Id" data-venta-cliente="@venta.ClienteRazonSocial" data-venta-total="@Moneda.Bs(venta.Total)">Anular</button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+<partial name="_VentaDetalleModal" model="Model.EsAdministrador" />
+@if (Model.EsAdministrador)
+{
+    <partial name="_VentaAnulacionModal" model="Model" />
+}
+
+@section Scripts {
+    <script src="~/js/ventas-index.js" asp-append-version="true"></script>
+}

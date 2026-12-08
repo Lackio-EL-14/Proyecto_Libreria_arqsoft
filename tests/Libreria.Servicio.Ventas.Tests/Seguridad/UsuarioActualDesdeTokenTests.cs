@@ -52,6 +52,20 @@ public class UsuarioActualDesdeTokenTests
         Assert.Equal(esperadas, actor.Iniciales);
     }
 
+    [Theory]
+    [InlineData("Vendedor Mostrador", "VM")]
+    [InlineData("Administrador Sistema", "AS")]
+    [InlineData("  maría   josé rojas ", "MJ")]
+    public void Iniciales_SalenDelNombreCompletoCuandoElTokenLoTrae(string nombreCompleto, string esperadas)
+    {
+        var actor = Actor(true,
+            new Claim("usuario_id", "2"),
+            new Claim("preferred_username", "vendedor"),
+            new Claim("name", nombreCompleto));
+
+        Assert.Equal(esperadas, actor.Iniciales);
+    }
+
     private static UsuarioActualDesdeToken Actor(bool autenticado, params Claim[] claims)
     {
         var contexto = new DefaultHttpContext

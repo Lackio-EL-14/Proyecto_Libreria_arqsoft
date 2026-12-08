@@ -10,15 +10,11 @@ using MySqlConnector;
 
 namespace Libreria.Servicio.Clientes.Tests.Integracion;
 
-/// <summary>
-/// Adaptador MySQL y servicio contra la BD real con los datos semilla de
-/// docs/contratos/datos-semilla.md. Cada prueba usa CI/NIT con prefijo propio y los borra al final.
-/// </summary>
 public sealed class ClienteRepositoryMySqlTests : IAsyncLifetime
 {
     private const string Prefijo = "PRB114-";
-    private static readonly Guid Admin = Guid.Parse("a0000000-0000-0000-0000-000000000001");
-    private static readonly Guid ClienteSemillaInactivo = Guid.Parse("c0000000-0000-0000-0000-000000000003");
+    private const int AdminId = 1;
+    private const int ClienteSemillaInactivoId = 3;
 
     private readonly string _cadena = Environment.GetEnvironmentVariable(MySqlFactAttribute.Variable) ?? string.Empty;
     private IDbConnectionFactory _conexiones = null!;
@@ -34,9 +30,10 @@ public sealed class ClienteRepositoryMySqlTests : IAsyncLifetime
 
         ConnectionStringSingleton.Instancia.Configurar(_cadena);
         _conexiones = new MySqlConnectionFactory(ConnectionStringSingleton.Instancia);
-        var fabrica = new MySqlClienteRepositoryFactory(_conexiones, new UsuarioFijo(Admin));
+        var usuario = new UsuarioFijo(AdminId);
+        var fabrica = new MySqlClienteRepositoryFactory(_conexiones, usuario);
         _repositorio = (ClienteRepository)fabrica.CrearRepositorio();
-        _servicio = new ClienteService(fabrica, new ClienteValidator(fabrica));
+        _servicio = new ClienteService(fabrica, new ClienteValidator(fabrica), usuario);
         await BorrarDatosDePruebaAsync();
     }
 
@@ -44,42 +41,41 @@ public sealed class ClienteRepositoryMySqlTests : IAsyncLifetime
         string.IsNullOrWhiteSpace(_cadena) ? Task.CompletedTask : BorrarDatosDePruebaAsync();
 
     [MySqlFact]
-    public async Task Los_datos_semilla_se_leen_con_guid_estado_y_auditoria()
+    public async Task Seed_records_load_with_pure_int_id_state_and_int_audit()
     {
-        var cliente = await _repositorio.ObtenerPorPublicIdAsync(ClienteSemillaInactivo);
+        var cliente = await _repositorio.ObtenerPorIdAsync(ClienteSemillaInactivoId);
 
         Assert.NotNull(cliente);
         Assert.Equal("1234567", cliente.CiNit);
         Assert.Equal("Juan Carlos Pérez Rojas", cliente.RazonSocial);
         Assert.Null(cliente.Correo);
         Assert.False(cliente.Estado);
-        Assert.Equal(Admin, cliente.UsuarioCreacionId);
+        Assert.Equal(AdminId, cliente.UsuarioCreacionId);
     }
 
     [MySqlFact]
     public async Task Alta_edicion_baja_y_reactivacion_de_punta_a_punta()
     {
-        var alta = await _servicio.RegistrarAsync(Input("0001", "Prueba   Integración", "prueba@correo.bo"));
+        var alta = await _servicio.RegistrarAsync(Input("0001", "Prueba\t  Integración", "prueba@correo.bo"));
         Assert.True(alta.EsExito, string.Join("; ", alta.Errores.Values));
-        var publicId = alta.Valor.PublicId;
+        var id = alta.Valor!.Id;
         Assert.Equal("Prueba Integración", alta.Valor.RazonSocial);
-        Assert.Equal(Admin, alta.Valor.UsuarioCreacionId);
+        Assert.Equal(AdminId, alta.Valor.UsuarioCreacionId);
         Assert.True(alta.Valor.Estado);
 
-        var edicion = await _servicio.ActualizarAsync(publicId, Input("0002", "Prueba Editada", null));
+        var edicion = await _servicio.ActualizarAsync(id, Input("0002", "Prueba Editada", null));
         Assert.True(edicion.EsExito, string.Join("; ", edicion.Errores.Values));
-        Assert.Equal(Prefijo + "0002", edicion.Valor.CiNit);
+        Assert.Equal(Prefijo + "0002", edicion.Valor!.CiNit);
         Assert.Null(edicion.Valor.Correo);
-        Assert.Equal(Admin, edicion.Valor.UsuarioModificacionId);
+        Assert.Equal(AdminId, edicion.Valor.UsuarioModificacionId);
         Assert.NotNull(edicion.Valor.FechaModificacion);
 
-        Assert.True((await _servicio.CambiarEstadoAsync(publicId, activo: false)).EsExito);
-        var inactivo = await _servicio.ObtenerAsync(publicId);
-        Assert.False(inactivo.Valor.Estado);
-        // Reactivar dos veces: la segunda no cambia filas, pero el cliente existe.
-        Assert.True((await _servicio.CambiarEstadoAsync(publicId, activo: true)).EsExito);
-        Assert.True((await _servicio.CambiarEstadoAsync(publicId, activo: true)).EsExito);
-        Assert.True((await _servicio.ObtenerAsync(publicId)).Valor.Estado);
+        Assert.True((await _servicio.CambiarEstadoAsync(id, activo: false)).EsExito);
+        var inactivo = await _servicio.ObtenerAsync(id);
+        Assert.False(inactivo.Valor!.Estado);
+        Assert.True((await _servicio.CambiarEstadoAsync(id, activo: true)).EsExito);
+        Assert.True((await _servicio.CambiarEstadoAsync(id, activo: true)).EsExito);
+        Assert.True((await _servicio.ObtenerAsync(id)).Valor!.Estado);
     }
 
     [MySqlFact]
@@ -121,7 +117,7 @@ public sealed class ClienteRepositoryMySqlTests : IAsyncLifetime
         Assert.Equal(new[] { "Alfa", "Beta" }, asc.Select(c => c.RazonSocial));
         Assert.Equal(new[] { "Beta", "Alfa" }, desc.Select(c => c.RazonSocial));
         Assert.Empty(comodin);
-        Assert.Contains(inactivos, c => c.PublicId == ClienteSemillaInactivo);
+        Assert.Contains(inactivos, c => c.Id == ClienteSemillaInactivoId);
         Assert.All(inactivos, c => Assert.False(c.Estado));
     }
 
@@ -130,7 +126,6 @@ public sealed class ClienteRepositoryMySqlTests : IAsyncLifetime
 
     private static Cliente Cliente(string sufijo, string razonSocial = "Prueba") => new()
     {
-        PublicId = Guid.NewGuid(),
         CiNit = Prefijo + sufijo,
         RazonSocial = razonSocial
     };
@@ -143,9 +138,9 @@ public sealed class ClienteRepositoryMySqlTests : IAsyncLifetime
         await command.ExecuteNonQueryAsync();
     }
 
-    private sealed class UsuarioFijo(Guid id) : IUsuarioActual
+    private sealed class UsuarioFijo(int id) : IUsuarioActual
     {
-        public Guid? UsuarioId => id;
+        public int? UsuarioId => id;
         public string? NombreUsuario => "admin";
         public string? Iniciales => "A.S.";
     }

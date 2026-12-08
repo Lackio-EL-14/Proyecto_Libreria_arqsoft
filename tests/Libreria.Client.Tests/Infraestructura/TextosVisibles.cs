@@ -13,7 +13,7 @@ public static class TextosVisibles
 
     private static readonly string[] NombresInternos =
     [
-        "DescripcionEspecifica", "CategoriaPublicId", "MarcaPublicId", "PrecioVenta", "CostoAdquisicion",
+        "DescripcionEspecifica", "CategoriaId", "MarcaId", "PrecioVenta", "CostoAdquisicion",
         "EsPerecedero", "FechaVencimiento", "CiNit", "RazonSocial", "NombreContacto", "CargoContacto",
         "TelefonoContacto", "CorreoContacto", "ApellidoMaterno", "ContrasenaActual", "NuevaContrasena"
     ];

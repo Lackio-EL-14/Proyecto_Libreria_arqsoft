@@ -6,21 +6,6 @@ namespace Libreria.Servicio.Usuarios.Tests;
 public sealed class GetUserNamesUseCaseTests
 {
     [Fact]
-    public async Task ExecuteAsync_GuidDeKeycloakTransitorio_DevuelveNombre()
-    {
-        var keycloakId = Guid.NewGuid();
-        var repository = new FakeUserRepository();
-        repository.KeycloakNames[keycloakId] = "Juan Pérez";
-        var useCase = new GetUserNamesUseCase(
-            new FakeUsuarioRepositoryFactory(repository));
-
-        var result = await useCase.ExecuteAsync(new[] { keycloakId });
-
-        Assert.Single(result);
-        Assert.Equal("Juan Pérez", result[keycloakId]);
-    }
-
-    [Fact]
     public async Task ExecuteAsync_EliminaIdsInvalidosYDuplicados()
     {
         var repository = new FakeUserRepository();

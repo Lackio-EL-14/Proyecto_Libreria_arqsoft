@@ -33,12 +33,12 @@ public sealed class MongoCatalogoProductoRepository
             .ToListAsync();
     }
 
-    public async Task<bool> ExisteCategoriaActivaAsync(Guid publicId)
+    public async Task<bool> ExisteCategoriaActivaAsync(string id)
     {
         var filtro =
             Builders<Categoria>.Filter.Eq(
-                categoria => categoria.PublicId,
-                publicId)
+                categoria => categoria.Id,
+                id)
             & Builders<Categoria>.Filter.Eq(
                 categoria => categoria.Estado,
                 true);
@@ -47,12 +47,12 @@ public sealed class MongoCatalogoProductoRepository
             .CountDocumentsAsync(filtro) > 0;
     }
 
-    public async Task<bool> ExisteMarcaActivaAsync(Guid publicId)
+    public async Task<bool> ExisteMarcaActivaAsync(string id)
     {
         var filtro =
             Builders<Marca>.Filter.Eq(
-                marca => marca.PublicId,
-                publicId)
+                marca => marca.Id,
+                id)
             & Builders<Marca>.Filter.Eq(
                 marca => marca.Estado,
                 true);
@@ -62,12 +62,12 @@ public sealed class MongoCatalogoProductoRepository
     }
 
     public async Task<Categoria?> ObtenerCategoriaActivaAsync(
-    Guid publicId)
+    string id)
     {
         var filtro =
             Builders<Categoria>.Filter.Eq(
-                categoria => categoria.PublicId,
-                publicId)
+                categoria => categoria.Id,
+                id)
             & Builders<Categoria>.Filter.Eq(
                 categoria => categoria.Estado,
                 true);
@@ -78,12 +78,12 @@ public sealed class MongoCatalogoProductoRepository
     }
 
     public async Task<Marca?> ObtenerMarcaActivaAsync(
-        Guid publicId)
+        string id)
     {
         var filtro =
             Builders<Marca>.Filter.Eq(
-                marca => marca.PublicId,
-                publicId)
+                marca => marca.Id,
+                id)
             & Builders<Marca>.Filter.Eq(
                 marca => marca.Estado,
                 true);

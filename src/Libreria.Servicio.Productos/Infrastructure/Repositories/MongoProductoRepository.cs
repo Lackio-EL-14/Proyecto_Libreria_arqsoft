@@ -21,6 +21,44 @@ public sealed class MongoProductoRepository : IProductoRepository
         _usuarioActual = usuarioActual;
     }
 
+    public async Task<IReadOnlyList<Producto>> BuscarDisponiblesAsync(
+        string termino)
+    {
+        var filtros = Builders<Producto>.Filter;
+
+        var filtro =
+            filtros.Eq(producto => producto.Estado, true)
+            & filtros.Gt(producto => producto.Stock, 0);
+
+        if (!string.IsNullOrWhiteSpace(termino))
+        {
+            var regex = new BsonRegularExpression(
+                Regex.Escape(termino),
+                "i");
+
+            filtro &= filtros.Regex(
+                producto => producto.Nombre,
+                regex);
+        }
+
+        return await _context.Productos
+            .Find(filtro)
+            .SortBy(producto => producto.Nombre)
+            .ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<Producto>> ObtenerPorIdsAsync(
+        IReadOnlyCollection<string> ids)
+    {
+        var filtro = Builders<Producto>.Filter.In(
+            producto => producto.Id,
+            ids);
+
+        return await _context.Productos
+            .Find(filtro)
+            .ToListAsync();
+    }
+
     public async Task<IReadOnlyList<Producto>> ObtenerActivasAsync(
         string? busqueda = null)
     {
@@ -69,14 +107,14 @@ public sealed class MongoProductoRepository : IProductoRepository
         return porColumna.Ascending(producto => producto.Nombre);
     }
 
-    public async Task<Producto?> ObtenerPorPublicIdAsync(
-        Guid publicId,
+    public async Task<Producto?> ObtenerPorIdAsync(
+        string id,
         bool estadoEsperado)
     {
         var filtro =
             Builders<Producto>.Filter.Eq(
-                producto => producto.PublicId,
-                publicId)
+                producto => producto.Id,
+                id)
             & Builders<Producto>.Filter.Eq(
                 producto => producto.Estado,
                 estadoEsperado);
@@ -90,10 +128,10 @@ public sealed class MongoProductoRepository : IProductoRepository
     {
         var usuarioId = ObtenerUsuarioId();
 
-        entidad.PublicId =
-            entidad.PublicId == Guid.Empty
-                ? Guid.NewGuid()
-                : entidad.PublicId;
+        entidad.Id =
+            string.IsNullOrEmpty(entidad.Id)
+                ? ObjectId.GenerateNewId().ToString()
+                : entidad.Id;
 
         entidad.Estado = true;
         entidad.FechaCreacion = DateTime.UtcNow;
@@ -119,8 +157,8 @@ public sealed class MongoProductoRepository : IProductoRepository
 
     public async Task<bool> ActualizarAsync(Producto entidad)
     {
-        var actual = await ObtenerPorPublicIdAsync(
-            entidad.PublicId,
+        var actual = await ObtenerPorIdAsync(
+            entidad.Id,
             true);
 
         if (actual is null)
@@ -131,8 +169,8 @@ public sealed class MongoProductoRepository : IProductoRepository
 
         var filtro =
             Builders<Producto>.Filter.Eq(
-                producto => producto.PublicId,
-                entidad.PublicId)
+                producto => producto.Id,
+                entidad.Id)
             & Builders<Producto>.Filter.Eq(
                 producto => producto.Estado,
                 true);
@@ -211,15 +249,15 @@ public sealed class MongoProductoRepository : IProductoRepository
     }
 
     public async Task<bool> CambiarEstadoAsync(
-        Guid publicId,
+        string id,
         bool nuevoEstado)
     {
         var usuarioId = ObtenerUsuarioId();
 
         var filtro =
             Builders<Producto>.Filter.Eq(
-                producto => producto.PublicId,
-                publicId)
+                producto => producto.Id,
+                id)
             & Builders<Producto>.Filter.Eq(
                 producto => producto.Estado,
                 !nuevoEstado);
@@ -241,7 +279,7 @@ public sealed class MongoProductoRepository : IProductoRepository
     public async Task<bool> ExisteValorAsync(
         string campo,
         string valor,
-        Guid? excluirPublicId = null)
+        string? excluirId = null)
     {
         if (campo != "Nombre")
         {
@@ -254,17 +292,17 @@ public sealed class MongoProductoRepository : IProductoRepository
             producto => producto.Nombre,
             valor);
 
-        if (excluirPublicId.HasValue)
+        if (excluirId is not null)
         {
             filtro &= Builders<Producto>.Filter.Ne(
-                producto => producto.PublicId,
-                excluirPublicId.Value);
+                producto => producto.Id,
+                excluirId);
         }
 
         return await _context.Productos.CountDocumentsAsync(filtro) > 0;
     }
 
-    public Task<bool> TieneRelacionesAsync(Guid publicId)
+    public Task<bool> TieneRelacionesAsync(string id)
     {
         // El histórico está embebido dentro del mismo producto,
         // por lo que no constituye una relación externa que impida
@@ -273,16 +311,19 @@ public sealed class MongoProductoRepository : IProductoRepository
     }
 
     public async Task ActualizarCategoriaEmbebidaAsync(
-        Guid categoriaPublicId,
+        string categoriaId,
         string nuevoNombre)
     {
         var filtro = Builders<Producto>.Filter.Eq(
-            producto => producto.Categoria.PublicId,
-            categoriaPublicId);
+            producto => producto.Categoria.Id,
+            categoriaId.ToLowerInvariant());
 
-        var actualizacion = Builders<Producto>.Update.Set(
-            producto => producto.Categoria.Nombre,
-            nuevoNombre);
+        var usuarioId = ObtenerUsuarioId();
+
+        var actualizacion = Builders<Producto>.Update
+            .Set(producto => producto.Categoria.Nombre, nuevoNombre)
+            .Set(producto => producto.FechaModificacion, DateTime.UtcNow)
+            .Set(producto => producto.UsuarioModificacionId, usuarioId);
 
         await _context.Productos.UpdateManyAsync(
             filtro,
@@ -290,33 +331,32 @@ public sealed class MongoProductoRepository : IProductoRepository
     }
 
     public async Task ActualizarMarcaEmbebidaAsync(
-        Guid marcaPublicId,
+        string marcaId,
         string nuevoNombre)
     {
         var filtro = Builders<Producto>.Filter.Eq(
-            producto => producto.Marca.PublicId,
-            marcaPublicId);
+            producto => producto.Marca.Id,
+            marcaId.ToLowerInvariant());
 
-        var actualizacion = Builders<Producto>.Update.Set(
-            producto => producto.Marca.Nombre,
-            nuevoNombre);
+        var usuarioId = ObtenerUsuarioId();
+
+        var actualizacion = Builders<Producto>.Update
+            .Set(producto => producto.Marca.Nombre, nuevoNombre)
+            .Set(producto => producto.FechaModificacion, DateTime.UtcNow)
+            .Set(producto => producto.UsuarioModificacionId, usuarioId);
 
         await _context.Productos.UpdateManyAsync(
             filtro,
             actualizacion);
     }
 
-    private Guid ObtenerUsuarioId()
-    {
-        return _usuarioActual.UsuarioId
-            ?? throw new InvalidOperationException(
-                "No existe un usuario actual para registrar la auditoría.");
-    }
+    private int ObtenerUsuarioId() =>
+        _usuarioActual.ExigirUsuarioId();
 
     public async Task<IReadOnlyList<Producto>> ObtenerFiltradasAsync(
         string? busqueda,
-        Guid? categoriaPublicId,
-        Guid? marcaPublicId,
+        string? categoriaId,
+        string? marcaId,
         bool? estado,
         OrdenProductos orden = OrdenProductos.Nombre,
         bool descendente = false)
@@ -346,18 +386,18 @@ public sealed class MongoProductoRepository : IProductoRepository
             filtro &= filtroBusqueda;
         }
 
-        if (categoriaPublicId.HasValue)
+        if (categoriaId is not null)
         {
             filtro &= Builders<Producto>.Filter.Eq(
-                producto => producto.Categoria.PublicId,
-                categoriaPublicId.Value);
+                producto => producto.Categoria.Id,
+                categoriaId.ToLowerInvariant());
         }
 
-        if (marcaPublicId.HasValue)
+        if (marcaId is not null)
         {
             filtro &= Builders<Producto>.Filter.Eq(
-                producto => producto.Marca.PublicId,
-                marcaPublicId.Value);
+                producto => producto.Marca.Id,
+                marcaId.ToLowerInvariant());
         }
 
         return await _context.Productos

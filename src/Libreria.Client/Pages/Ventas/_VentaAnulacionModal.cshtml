@@ -1,0 +1,43 @@
+@model Libreria.Client.Pages.Ventas.IndexModel
+@using System.Globalization
+
+<dialog id="venta-anulacion-modal" class="confirmation-modal" aria-labelledby="venta-anulacion-titulo" aria-modal="true">
+    <form id="venta-anulacion-form" method="post" asp-page-handler="Anular" class="confirmation-modal__content" novalidate>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="id" id="anulacion-venta-id" />
+        <input type="hidden" name="desde" value="@(Model.Desde?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" />
+        <input type="hidden" name="hasta" value="@(Model.Hasta?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))" />
+        <input type="hidden" name="estado" value="@Model.Estado" />
+        <input type="hidden" name="orden" value="@Model.Orden" />
+        <input type="hidden" name="descendente" value="@Model.Descendente.ToString().ToLowerInvariant()" />
+
+        <header class="confirmation-modal__header">
+            <h2 id="venta-anulacion-titulo">Confirmar anulación de venta</h2>
+            <button type="button" class="confirmation-modal__close" data-confirm-close aria-label="Cerrar ventana">&times;</button>
+        </header>
+
+        <div class="confirmation-modal__body ventas-anulacion-cuerpo">
+            <p class="ventas-anulacion-resumen">
+                Venta seleccionada: <strong id="anulacion-venta-resumen"></strong>
+            </p>
+
+            <div class="confirmation-modal__warning" role="note">
+                Esta acción iniciará la anulación de la venta, restaurará el stock en inventario y quedará registrada en la bitácora con su usuario y el motivo ingresado.
+            </div>
+
+            <div class="form-group">
+                <label for="anulacion-motivo">Motivo de anulación <span class="text-danger">*</span></label>
+                <textarea id="anulacion-motivo" name="motivo" class="form-control" rows="4" maxlength="250" placeholder="Explique el motivo de la anulación (entre 10 y 250 caracteres)"></textarea>
+                <div class="ventas-anulacion-pie">
+                    <span id="anulacion-motivo-error" class="ventas-error-campo ventas-oculto" role="alert"></span>
+                    <span id="anulacion-motivo-contador" class="ventas-contador">0 / 250</span>
+                </div>
+            </div>
+        </div>
+
+        <footer class="confirmation-modal__actions">
+            <button type="button" class="btn btn--secondary" data-confirm-close>Cancelar</button>
+            <button type="submit" class="btn btn--danger">Confirmar anulación</button>
+        </footer>
+    </form>
+</dialog>

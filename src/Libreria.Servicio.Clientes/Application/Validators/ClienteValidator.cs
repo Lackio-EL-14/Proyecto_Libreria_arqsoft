@@ -1,15 +1,11 @@
 using System.Net.Mail;
-using Libreria.Servicio.Clientes.Domain;
 using Libreria.Servicio.Clientes.Application.Factories;
 using Libreria.Servicio.Clientes.Application.Models;
 using Libreria.Servicio.Clientes.Application.Ports.Secondary;
+using Libreria.Servicio.Clientes.Domain;
 
 namespace Libreria.Servicio.Clientes.Application.Validators;
 
-/// <summary>
-/// Reglas de negocio del cliente. Devuelve <see cref="Result"/>: los datos inválidos son
-/// <see cref="TipoError.Validacion"/> y el CI/NIT repetido es <see cref="TipoError.Conflicto"/>.
-/// </summary>
 public class ClienteValidator
 {
     public const string CampoCiNit = nameof(ClienteInput.CiNit);
@@ -18,9 +14,9 @@ public class ClienteValidator
 
     public const string MensajeCiNitDuplicado = "Ya existe un cliente registrado con ese CI/NIT.";
 
-    private const int LargoMaximoCiNit = 30;
-    private const int LargoMaximoRazonSocial = 200;
-    private const int LargoMaximoCorreo = 254;
+    private const int MaxCiNitLength = 30;
+    private const int MaxRazonSocialLength = 200;
+    private const int MaxCorreoLength = 254;
 
     private readonly IClienteRepository _repositorio;
 
@@ -31,68 +27,90 @@ public class ClienteValidator
 
     public void Normalizar(ClienteInput input)
     {
-        input.CiNit = input.CiNit?.Trim() ?? string.Empty;
-        input.RazonSocial = NormalizarEspacios(input.RazonSocial ?? string.Empty);
-        input.Correo = string.IsNullOrWhiteSpace(input.Correo) ? null : input.Correo.Trim();
+        input.CiNit = Texto.Normalizar(input.CiNit);
+        input.RazonSocial = Texto.Normalizar(input.RazonSocial);
+        input.Correo = Texto.NormalizarOpcional(input.Correo);
     }
 
-    /// <summary>
-    /// Valida un input ya normalizado. <paramref name="excluirPublicId"/> es el propio
-    /// cliente en la edición, para que no choque consigo mismo.
-    /// </summary>
-    public async Task<Result> ValidarAsync(ClienteInput input, Guid? excluirPublicId = null)
+    public async Task<Result> ValidarAsync(ClienteInput input, int? excluirId = null)
     {
-        var errores = ValidarFormato(input);
-        if (errores.Count > 0)
+        var formatResult = ValidateFormat(input);
+        if (!formatResult.EsExito)
         {
-            return Result.Validacion(errores);
+            return formatResult;
         }
 
-        var ciNitOcupado = await _repositorio.ExisteValorAsync(
-            IClienteRepository.ColumnaCiNit, input.CiNit, excluirPublicId);
+        return await CheckUniqueCiNitAsync(input.CiNit, excluirId);
+    }
 
-        return ciNitOcupado
+    private static Result ValidateFormat(ClienteInput input)
+    {
+        var errors = new Dictionary<string, string>();
+        ValidateCiNit(input.CiNit, errors);
+        ValidateRazonSocial(input.RazonSocial, errors);
+        ValidateCorreo(input.Correo, errors);
+
+        return errors.Count == 0
+            ? Result.Exito()
+            : Result.Validacion(errors);
+    }
+
+    private static void ValidateCiNit(string ciNit, Dictionary<string, string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(ciNit))
+        {
+            errors[CampoCiNit] = "El CI/NIT es obligatorio.";
+        }
+        else if (ciNit.Length > MaxCiNitLength)
+        {
+            errors[CampoCiNit] = "El CI/NIT no puede superar los 30 caracteres.";
+        }
+    }
+
+    private static void ValidateRazonSocial(string razonSocial, Dictionary<string, string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(razonSocial))
+        {
+            errors[CampoRazonSocial] = "La razón social es obligatoria.";
+        }
+        else if (razonSocial.Length > MaxRazonSocialLength)
+        {
+            errors[CampoRazonSocial] = "La razón social no puede superar los 200 caracteres.";
+        }
+    }
+
+    private static void ValidateCorreo(string? correo, Dictionary<string, string> errors)
+    {
+        if (correo is null)
+        {
+            return;
+        }
+
+        ValidateNonEmptyCorreo(correo, errors);
+    }
+
+    private static void ValidateNonEmptyCorreo(string correo, Dictionary<string, string> errors)
+    {
+        if (correo.Length > MaxCorreoLength)
+        {
+            errors[CampoCorreo] = "El correo no puede superar los 254 caracteres.";
+        }
+        else if (!IsValidEmail(correo))
+        {
+            errors[CampoCorreo] = "Ingrese un correo electrónico válido.";
+        }
+    }
+
+    private static bool IsValidEmail(string correo) =>
+        MailAddress.TryCreate(correo, out var address) && address.Address == correo;
+
+    private async Task<Result> CheckUniqueCiNitAsync(string ciNit, int? excluirId)
+    {
+        var exists = await _repositorio.ExisteValorAsync(
+            IClienteRepository.ColumnaCiNit, ciNit, excluirId);
+
+        return exists
             ? Result.Conflicto(CampoCiNit, MensajeCiNitDuplicado)
             : Result.Exito();
     }
-
-    private static Dictionary<string, string> ValidarFormato(ClienteInput input)
-    {
-        var errores = new Dictionary<string, string>();
-
-        if (string.IsNullOrWhiteSpace(input.CiNit))
-        {
-            errores[CampoCiNit] = "El CI/NIT es obligatorio.";
-        }
-        else if (input.CiNit.Length > LargoMaximoCiNit)
-        {
-            errores[CampoCiNit] = "El CI/NIT no puede superar los 30 caracteres.";
-        }
-
-        if (string.IsNullOrWhiteSpace(input.RazonSocial))
-        {
-            errores[CampoRazonSocial] = "La razón social es obligatoria.";
-        }
-        else if (input.RazonSocial.Length > LargoMaximoRazonSocial)
-        {
-            errores[CampoRazonSocial] = "La razón social no puede superar los 200 caracteres.";
-        }
-
-        if (input.Correo?.Length > LargoMaximoCorreo)
-        {
-            errores[CampoCorreo] = "El correo no puede superar los 254 caracteres.";
-        }
-        else if (input.Correo is not null && !EsCorreoValido(input.Correo))
-        {
-            errores[CampoCorreo] = "Ingrese un correo electrónico válido.";
-        }
-
-        return errores;
-    }
-
-    private static bool EsCorreoValido(string correo) =>
-        MailAddress.TryCreate(correo, out var direccion) && direccion.Address == correo;
-
-    private static string NormalizarEspacios(string texto) =>
-        string.Join(' ', texto.Split(' ', StringSplitOptions.RemoveEmptyEntries));
 }

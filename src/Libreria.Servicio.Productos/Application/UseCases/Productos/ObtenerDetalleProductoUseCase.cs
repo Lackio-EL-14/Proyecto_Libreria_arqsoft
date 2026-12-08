@@ -13,10 +13,17 @@ public sealed class ObtenerDetalleProductoUseCase
         _repository = repository;
     }
 
-    public async Task<Result<ProductoDetalle>> EjecutarAsync(Guid publicId)
+    public async Task<Result<ProductoDetalle>> EjecutarAsync(string id)
     {
-        var producto = await _repository.ObtenerPorPublicIdAsync(
-            publicId,
+        if (!IdentificadorMongo.EsValido(id))
+        {
+            return Result<ProductoDetalle>.Fallo(Result.Validacion(
+                nameof(id),
+                "El identificador debe tener 24 caracteres hexadecimales en minúscula."));
+        }
+
+        var producto = await _repository.ObtenerPorIdAsync(
+            id,
             true);
 
         if (producto is null)
@@ -27,7 +34,7 @@ public sealed class ObtenerDetalleProductoUseCase
 
         return Result<ProductoDetalle>.Exito(
             new ProductoDetalle(
-                producto.PublicId,
+                producto.Id,
                 producto.Nombre,
                 producto.DescripcionEspecifica,
                 producto.EsPerecedero,
@@ -35,9 +42,9 @@ public sealed class ObtenerDetalleProductoUseCase
                 producto.Stock,
                 producto.PrecioVenta,
                 producto.CostoAdquisicionActual,
-                producto.Categoria.PublicId,
+                producto.Categoria.Id,
                 producto.Categoria.Nombre,
-                producto.Marca.PublicId,
+                producto.Marca.Id,
                 producto.Marca.Nombre,
                 producto.UsuarioCreacionId,
                 producto.FechaCreacion,

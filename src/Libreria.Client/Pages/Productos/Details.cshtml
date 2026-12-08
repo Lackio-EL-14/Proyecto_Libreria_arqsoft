@@ -1,4 +1,4 @@
-@page "{id:guid}"
+@page "{id}"
 @model Libreria.Client.Pages.Productos.DetailsModel
 @using Libreria.Client.Pages.Shared.Models
 
@@ -12,7 +12,7 @@
         <p>Detalle del artículo en el inventario.</p>
     </div>
     <div class="page-header__acciones">
-        <a asp-page="Edit" asp-route-id="@Model.PublicId" class="btn btn--primary">Editar producto</a>
+        <a asp-page="Edit" asp-route-id="@Model.Id" class="btn btn--primary">Editar producto</a>
         <a asp-page="Index" class="btn btn--secondary">Volver a productos</a>
     </div>
 </div>
@@ -44,12 +44,12 @@
 
         <div>
             <dt>Precio de venta</dt>
-            <dd class="ficha__precio">Bs. @Model.Producto.PrecioVenta.ToString("0.00")</dd>
+            <dd class="ficha__precio">@Moneda.Bs(Model.Producto.PrecioVenta)</dd>
         </div>
 
         <div>
             <dt>Costo de adquisición</dt>
-            <dd>Bs. @Model.Producto.CostoAdquisicionActual.ToString("0.00")</dd>
+            <dd>@Moneda.Bs(Model.Producto.CostoAdquisicionActual)</dd>
         </div>
 
         <div>
@@ -98,7 +98,7 @@
                 <p>Variaciones registradas del costo de adquisición.</p>
             </div>
             <a asp-page="/Historico/Index"
-               asp-route-publicId="@Model.PublicId"
+               asp-route-id="@Model.Id"
                class="btn btn--secondary">
                 Ver histórico completo
             </a>
@@ -135,25 +135,25 @@
                                 <td class="num">
                                     @if (item.CostoAnterior.HasValue)
                                     {
-                                        <span>Bs. @item.CostoAnterior.Value.ToString("0.00")</span>
+                                        <span>@Moneda.Bs(item.CostoAnterior.Value)</span>
                                     }
                                     else
                                     {
                                         <span class="texto-secundario">—</span>
                                     }
                                 </td>
-                                <td class="num celda-principal">Bs. @item.CostoNuevo.ToString("0.00")</td>
+                                <td class="num celda-principal">@Moneda.Bs(item.CostoNuevo)</td>
                                 <td class="num">
                                     @if (item.VariacionAbsoluta.HasValue)
                                     {
                                         var variacion = item.VariacionAbsoluta.Value;
                                         if (variacion > 0)
                                         {
-                                            <span class="variacion variacion--sube">+@variacion.ToString("0.00")</span>
+                                            <span class="variacion variacion--sube">+@Moneda.Numero(variacion)</span>
                                         }
                                         else if (variacion < 0)
                                         {
-                                            <span class="variacion variacion--baja">@variacion.ToString("0.00")</span>
+                                            <span class="variacion variacion--baja">@Moneda.Numero(variacion)</span>
                                         }
                                         else
                                         {
@@ -181,14 +181,14 @@
     </section>
 
     <div class="acciones-barra">
-        <a asp-page="Edit" asp-route-id="@Model.PublicId" class="btn btn--primary">Editar producto</a>
+        <a asp-page="Edit" asp-route-id="@Model.Id" class="btn btn--primary">Editar producto</a>
         <a asp-page="Index" class="btn btn--secondary">Volver a productos</a>
         <button
             type="button"
             class="btn btn--peligro-suave acciones-barra__separado"
             data-confirm-trigger
             data-modal-target="producto-baja-modal"
-            data-entity-id="@Model.PublicId"
+            data-entity-id="@Model.Id"
             data-entity-name="@Model.Producto.Nombre">
             Dar de baja
         </button>
@@ -203,7 +203,7 @@
         Titulo = "Confirmar baja de producto",
         MensajePrincipal = "¿Está seguro de dar de baja el producto",
         Handler = "DarDeBaja",
-        CampoIdentificador = "publicId",
+        CampoIdentificador = "id",
         TextoBotonConfirmar = "Confirmar baja",
         TextoBotonCancelar = "Cancelar",
         MensajeAdvertencia = "El producto no aparecerá en el catálogo activo, pero su historial de costos y registros previos se conservarán."

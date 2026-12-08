@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
+using Libreria.Servicio.Clientes.Infrastructure.Seguridad;
 using Libreria.Servicio.Clientes.Tests.Api;
 
 namespace Libreria.Servicio.Clientes.Tests.Seguridad;
 
-/// <summary>US-126: el MS Clientes valida el JWT de Keycloak y aplica los roles en el servidor.</summary>
 public sealed class SeguridadJwtClientesTests : IDisposable
 {
     private readonly ClientesApiFactory _fabrica = ClientesApiFactory.ConRepositorioEnMemoria();
@@ -30,7 +30,9 @@ public sealed class SeguridadJwtClientesTests : IDisposable
         { "vencido", TokensDePrueba.Vencido() },
         { "audiencia equivocada", TokensDePrueba.AudienciaEquivocada() },
         { "emisor equivocado", TokensDePrueba.EmisorEquivocado() },
-        { "sin sub", TokensDePrueba.Crear(Guid.Empty, "anonimo", ["Administrador"]) }
+        { "sin usuario_id", TokensDePrueba.SinUsuarioId() },
+        { "usuario_id cero", TokensDePrueba.ConUsuarioId(0) },
+        { "usuario_id no numerico", TokensDePrueba.ConUsuarioId("abc") }
     };
 
     [Theory]
@@ -41,6 +43,16 @@ public sealed class SeguridadJwtClientesTests : IDisposable
 
         Assert.True(respuesta.StatusCode == HttpStatusCode.Unauthorized, caso);
         Assert.Equal("application/problem+json", respuesta.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Token_without_usuario_id_returns_401_with_spanish_guidance()
+    {
+        using var respuesta = await EnviarAsync(HttpMethod.Get, "api/clientes", TokensDePrueba.SinUsuarioId());
+
+        Assert.Equal(HttpStatusCode.Unauthorized, respuesta.StatusCode);
+        var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
+        Assert.Equal(UsuarioNoIdentificadoException.Mensaje, problema!.Detail);
     }
 
     [Fact]
@@ -62,7 +74,7 @@ public sealed class SeguridadJwtClientesTests : IDisposable
     [Fact]
     public async Task Vendedor_NoPuedeCambiarElEstado_403()
     {
-        using var respuesta = await EnviarAsync(HttpMethod.Patch, $"api/clientes/{Guid.NewGuid()}/estado", TokensDePrueba.Vendedor(), new { activo = false });
+        using var respuesta = await EnviarAsync(HttpMethod.Patch, "api/clientes/1/estado", TokensDePrueba.Vendedor(), new { activo = false });
 
         Assert.Equal(HttpStatusCode.Forbidden, respuesta.StatusCode);
         var problema = await respuesta.Content.ReadFromJsonAsync<Problema>();
@@ -72,7 +84,7 @@ public sealed class SeguridadJwtClientesTests : IDisposable
     [Fact]
     public async Task Administrador_SiPuedeCambiarElEstado_NoEs403()
     {
-        using var respuesta = await EnviarAsync(HttpMethod.Patch, $"api/clientes/{Guid.NewGuid()}/estado", TokensDePrueba.Admin(), new { activo = false });
+        using var respuesta = await EnviarAsync(HttpMethod.Patch, "api/clientes/999/estado", TokensDePrueba.Admin(), new { activo = false });
 
         Assert.Equal(HttpStatusCode.NotFound, respuesta.StatusCode);
     }

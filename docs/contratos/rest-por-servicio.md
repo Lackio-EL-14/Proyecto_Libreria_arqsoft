@@ -111,7 +111,7 @@ El total, los precios, los costos y las iniciales del vendedor los calcula y cop
 
 ```json
 { "id": 1, "fechaCreacion": "2026-11-25T14:00:00Z", "clienteId": 1, "clienteCiNit": "9999999",
-  "clienteRazonSocial": "Universidad Mayor", "total": 390.00, "estado": "Completada", "vendedorIniciales": "V" }
+  "clienteRazonSocial": "Universidad Mayor", "total": 390.00, "estado": "Completada", "vendedorIniciales": "VM" }
 ```
 
 `VentaDetalle` (modal de solo lectura):
@@ -119,7 +119,7 @@ El total, los precios, los costos y las iniciales del vendedor los calcula y cop
 ```json
 {
   "id": 3, "fechaCreacion": "2026-11-27T20:00:00Z", "clienteId": 1, "clienteCiNit": "9999999",
-  "clienteRazonSocial": "Universidad Mayor", "total": 180.00, "estado": "Anulada", "vendedorIniciales": "V",
+  "clienteRazonSocial": "Universidad Mayor", "total": 180.00, "estado": "Anulada", "vendedorIniciales": "VM",
   "motivoRechazo": null, "fechaAnulacion": "2026-11-28T13:00:04Z",
   "motivoAnulacion": "Pedido duplicado por error del cliente.", "usuarioAnulacionId": 1,
   "usuarioCreacionId": 2, "fechaModificacion": "2026-11-28T13:00:04Z", "usuarioModificacionId": 1,
@@ -144,7 +144,7 @@ El total, los precios, los costos y las iniciales del vendedor los calcula y cop
 ```json
 {
   "id": 1, "fecha": "2026-11-25T14:00:00Z", "clienteCiNit": "9999999", "clienteRazonSocial": "Universidad Mayor",
-  "vendedorIniciales": "V", "estado": "Completada", "total": 390.00,
+  "vendedorIniciales": "VM", "estado": "Completada", "total": 390.00,
   "lineas": [
     { "cantidad": 10, "descripcion": "Cuaderno Espiral 100 hojas", "precioUnitario": 15.00, "importe": 150.00 },
     { "cantidad": 2, "descripcion": "Libro Matemáticas 5to Sec", "precioUnitario": 120.00, "importe": 240.00 }

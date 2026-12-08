@@ -28,7 +28,7 @@ public sealed class ListarCategoriasUseCase
         {
             var tieneProductos =
                 await repository.TieneRelacionesAsync(
-                    categoria.PublicId);
+                    categoria.Id);
 
             resultado.Add(Mapear(categoria, tieneProductos));
         }
@@ -41,7 +41,7 @@ public sealed class ListarCategoriasUseCase
         bool tieneProductos)
     {
         return new CategoriaItem(
-            categoria.PublicId,
+            categoria.Id,
             categoria.Codigo,
             categoria.Nombre,
             categoria.Descripcion,

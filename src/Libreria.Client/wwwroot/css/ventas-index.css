@@ -1,0 +1,103 @@
+.ventas-oculto {
+    display: none !important;
+}
+
+.ventas-filtros {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.ventas-subtexto {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--color-text-muted, #6b7280);
+    font-weight: 400;
+}
+
+.badge--danger {
+    background-color: var(--color-danger-bg, #fef2f2);
+    color: var(--color-danger, #b91c1c);
+    border: 1px solid var(--color-danger-border, #fecaca);
+}
+
+.badge--info {
+    background-color: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+}
+
+.modal--ancha {
+    width: min(94vw, 860px);
+    max-height: 90vh;
+}
+
+.ventas-detalle-cuerpo {
+    max-height: 68vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.ventas-estado-mensaje {
+    text-align: center;
+    padding: 1.75rem 1rem;
+    color: var(--color-text-muted, #6b7280);
+}
+
+.ventas-seccion {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.ventas-seccion h3 {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+}
+
+.ventas-motivo {
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-base, 8px);
+    background-color: var(--color-danger-bg, #fef2f2);
+    border: 1px solid var(--color-danger-border, #fecaca);
+    color: var(--color-danger, #991b1b);
+}
+
+.ventas-motivo p {
+    margin: 0.3rem 0;
+}
+
+.ventas-motivo small {
+    display: block;
+    opacity: 0.85;
+}
+
+.ventas-anulacion-cuerpo {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.ventas-anulacion-resumen {
+    margin: 0;
+}
+
+.ventas-anulacion-pie {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.35rem;
+}
+
+.ventas-error-campo {
+    color: var(--color-danger, #b91c1c);
+    font-size: 0.84rem;
+}
+
+.ventas-contador {
+    margin-left: auto;
+    font-size: 0.8rem;
+    color: var(--color-text-muted, #6b7280);
+}

@@ -20,19 +20,21 @@ public interface IProductosApi
 
     Task<ProductoListadoDto> ObtenerProductosAsync(
         string? busqueda,
-        Guid? categoriaPublicId,
-        Guid? marcaPublicId,
+        string? categoriaId,
+        string? marcaId,
         bool? estado = null,
         string? orden = null,
         bool descendente = false,
         CancellationToken ct = default);
-    Task<ProductoFormularioDto> ObtenerFormularioProductoAsync(CancellationToken ct = default);
-    Task<ProductoDetalleDto?> ObtenerProductoAsync(Guid publicId, CancellationToken ct = default);
-    Task<ProductoEdicionDto?> ObtenerProductoParaEdicionAsync(Guid publicId, CancellationToken ct = default);
-    Task<ResultadoApi> RegistrarProductoAsync(ProductoInput input, CancellationToken ct = default);
-    Task<ResultadoApi> ActualizarProductoAsync(Guid publicId, ProductoInput input, CancellationToken ct = default);
-    Task<ResultadoApi> DarDeBajaProductoAsync(Guid publicId, CancellationToken ct = default);
-    Task<ResultadoApi> ReactivarProductoAsync(Guid publicId, CancellationToken ct = default);
+    Task<IReadOnlyList<ProductoBusquedaVentaDto>> BuscarParaVentaAsync(string termino, CancellationToken ct = default);
 
-    Task<HistoricoProductoDto?> ObtenerHistoricoAsync(Guid productoPublicId, CancellationToken ct = default);
+    Task<ProductoFormularioDto> ObtenerFormularioProductoAsync(CancellationToken ct = default);
+    Task<ProductoDetalleDto?> ObtenerProductoAsync(string id, CancellationToken ct = default);
+    Task<ProductoEdicionDto?> ObtenerProductoParaEdicionAsync(string id, CancellationToken ct = default);
+    Task<ResultadoApi> RegistrarProductoAsync(ProductoInput input, CancellationToken ct = default);
+    Task<ResultadoApi> ActualizarProductoAsync(string id, ProductoInput input, CancellationToken ct = default);
+    Task<ResultadoApi> DarDeBajaProductoAsync(string id, CancellationToken ct = default);
+    Task<ResultadoApi> ReactivarProductoAsync(string id, CancellationToken ct = default);
+
+    Task<HistoricoProductoDto?> ObtenerHistoricoAsync(string productoId, CancellationToken ct = default);
 }

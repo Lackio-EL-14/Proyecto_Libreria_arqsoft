@@ -1,3 +1,4 @@
+using Libreria.Servicio.Productos.Domain;
 using Libreria.Servicio.Productos.Infrastructure.Seguridad;
 using Microsoft.AspNetCore.Authorization;
 using Libreria.Servicio.Productos.Application.Models.Productos;
@@ -8,8 +9,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Libreria.Servicio.Productos.Presentation.Controllers;
 
 [ApiController]
-// US-126: solo el Administrador gestiona el inventario.
-[Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+// US-155: permisos específicos por operación.
+[Authorize]
 [Route("api/productos")]
 public sealed class ProductosController : ControllerBase
 {
@@ -20,6 +21,8 @@ public sealed class ProductosController : ControllerBase
     private readonly CrearProductoUseCase _crear;
     private readonly ActualizarProductoUseCase _actualizar;
     private readonly CambiarEstadoProductoUseCase _cambiarEstado;
+    private readonly BuscarProductosUseCase _buscar;
+    private readonly ObtenerProductosParaVentaUseCase _paraVenta;
 
     public ProductosController(
         ObtenerListadoProductosUseCase listar,
@@ -28,7 +31,9 @@ public sealed class ProductosController : ControllerBase
         ObtenerProductoEdicionUseCase obtenerEdicion,
         CrearProductoUseCase crear,
         ActualizarProductoUseCase actualizar,
-        CambiarEstadoProductoUseCase cambiarEstado)
+        CambiarEstadoProductoUseCase cambiarEstado,
+        BuscarProductosUseCase buscar,
+        ObtenerProductosParaVentaUseCase paraVenta)
     {
         _listar = listar;
         _formulario = formulario;
@@ -37,22 +42,64 @@ public sealed class ProductosController : ControllerBase
         _crear = crear;
         _actualizar = actualizar;
         _cambiarEstado = cambiarEstado;
+        _buscar = buscar;
+        _paraVenta = paraVenta;
+    }
+
+    [Authorize(Policy = SeguridadJwtExtensions.ConsultaProductosVenta)]
+    [HttpGet("buscar")]
+    public async Task<IActionResult> Buscar(
+        [FromQuery] string? termino)
+    {
+        var resultado = await _buscar.EjecutarAsync(termino);
+
+        return Ok(resultado);
+    }
+
+    [Authorize(Policy = SeguridadJwtExtensions.ConsultaProductosVenta)]
+    [HttpGet("para-venta")]
+    public async Task<IActionResult> ObtenerParaVenta(
+        [FromQuery] string? ids)
+    {
+        var resultado = await _paraVenta.EjecutarAsync(ids);
+
+        return resultado.AActionResult(Ok);
     }
 
     // Front Productos: listado + filtros + ordenación (orden=nombre|categoria|marca|perecedero|estado|stock|precio|costo).
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpGet]
     public async Task<IActionResult> Listar(
         [FromQuery] string? busqueda,
-        [FromQuery] Guid? categoriaPublicId,
-        [FromQuery] Guid? marcaPublicId,
+        [FromQuery] string? categoriaId,
+        [FromQuery] string? marcaId,
         [FromQuery] bool? estado,
         [FromQuery] OrdenProductos orden = OrdenProductos.Nombre,
         [FromQuery] bool descendente = false)
     {
+        var errores = new Dictionary<string, string>();
+
+        if (categoriaId is not null &&
+            !IdentificadorMongo.EsValido(categoriaId))
+        {
+            errores[nameof(categoriaId)] =
+                "El identificador de categoría no es válido.";
+        }
+
+        if (marcaId is not null &&
+            !IdentificadorMongo.EsValido(marcaId))
+        {
+            errores[nameof(marcaId)] =
+                "El identificador de marca no es válido.";
+        }
+
+        if (errores.Count > 0)
+            return Result.Validacion(errores).AActionResult();
+
         var resultado = await _listar.EjecutarAsync(
             busqueda,
-            categoriaPublicId,
-            marcaPublicId,
+            categoriaId,
+            marcaId,
             estado,
             orden,
             descendente);
@@ -60,6 +107,7 @@ public sealed class ProductosController : ControllerBase
         return Ok(resultado);
     }
 
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpGet("formulario")]
     public async Task<IActionResult> ObtenerFormulario()
     {
@@ -67,24 +115,27 @@ public sealed class ProductosController : ControllerBase
         return Ok(resultado);
     }
 
-    [HttpGet("{publicId:guid}")]
-    public async Task<IActionResult> Obtener(Guid publicId)
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    [HttpGet("{id}")]
+    public async Task<IActionResult> Obtener(string id)
     {
         var resultado =
-            await _obtenerDetalle.EjecutarAsync(publicId);
+            await _obtenerDetalle.EjecutarAsync(id);
 
         return resultado.AActionResult(Ok);
     }
 
-    [HttpGet("{publicId:guid}/edicion")]
-    public async Task<IActionResult> ObtenerEdicion(Guid publicId)
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    [HttpGet("{id}/edicion")]
+    public async Task<IActionResult> ObtenerEdicion(string id)
     {
         var resultado =
-            await _obtenerEdicion.EjecutarAsync(publicId);
+            await _obtenerEdicion.EjecutarAsync(id);
 
         return resultado.AActionResult(Ok);
     }
 
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
     [HttpPost]
     public async Task<IActionResult> Crear(
         [FromBody] ProductoInput input)
@@ -92,47 +143,50 @@ public sealed class ProductosController : ControllerBase
         var resultado =
             await _crear.EjecutarAsync(input);
 
-        return resultado.AActionResult(publicId =>
+        return resultado.AActionResult(id =>
             CreatedAtAction(
                 nameof(Obtener),
-                new { publicId },
-                new { publicId }));
+                new { id },
+                new { id }));
     }
 
-    [HttpPut("{publicId:guid}")]
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    [HttpPut("{id}")]
     public async Task<IActionResult> Actualizar(
-        Guid publicId,
+        string id,
         [FromBody] ProductoInput input)
     {
         var resultado =
             await _actualizar.EjecutarAsync(
-                publicId,
+                id,
                 input);
 
         return resultado.AActionResult();
     }
 
     // Ruta histórica que ya consume el Front.
-    [HttpPatch("{publicId:guid}/baja")]
-    public async Task<IActionResult> DarDeBaja(Guid publicId)
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    [HttpPatch("{id}/baja")]
+    public async Task<IActionResult> DarDeBaja(string id)
     {
         var resultado =
             await _cambiarEstado.EjecutarAsync(
-                publicId,
+                id,
                 false);
 
         return resultado.AActionResult();
     }
 
     // Permite también reactivación sin cambiar la ruta /baja existente.
-    [HttpPatch("{publicId:guid}/estado")]
+    [Authorize(Policy = SeguridadJwtExtensions.SoloAdministrador)]
+    [HttpPatch("{id}/estado")]
     public async Task<IActionResult> CambiarEstado(
-        Guid publicId,
+        string id,
         [FromQuery] bool nuevoEstado)
     {
         var resultado =
             await _cambiarEstado.EjecutarAsync(
-                publicId,
+                id,
                 nuevoEstado);
 
         return resultado.AActionResult();

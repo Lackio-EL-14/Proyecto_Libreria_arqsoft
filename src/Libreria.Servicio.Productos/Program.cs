@@ -1,6 +1,11 @@
+using Libreria.Servicio.Productos.Application.Mensajeria.Manejadores;
+using Libreria.Servicio.Productos.Application.Mensajeria;
+using Libreria.Servicio.Productos.Application.UseCases.Stock;
 using Libreria.Servicio.Productos.Application.Abstractions;
 using Libreria.Servicio.Productos.Infrastructure.Seguridad;
 using Libreria.Servicio.Productos.Infrastructure.Mongo;
+using Libreria.Servicio.Productos.Infrastructure.Mensajeria;
+using Libreria.Servicio.Productos.Infrastructure.Transacciones;
 using MongoDB.Driver;
 using Libreria.Servicio.Productos.Application.Factories;
 using Libreria.Servicio.Productos.Domain.Entities;
@@ -41,6 +46,20 @@ builder.Services.AddSingleton<MongoContext>();
 // Repositorios Mongo: adaptadores de salida de Clean Architecture.
 builder.Services.AddScoped<IProductoRepository, MongoProductoRepository>();
 
+// US-153: operaciones transaccionales de stock.
+builder.Services.AddScoped<IStockRepository, MongoStockRepository>();
+
+builder.Services.AddScoped<
+    IMovimientoStockRepository,
+    MongoMovimientoStockRepository>();
+
+builder.Services.AddScoped<DescontarStockVentaUseCase>();
+builder.Services.AddScoped<RestaurarStockVentaUseCase>();
+
+// US-154: procesamiento transaccional de eventos de venta.
+builder.Services.AddScoped<ProcesarVentaRegistradaUseCase>();
+builder.Services.AddScoped<ProcesarVentaAnulacionUseCase>();
+
 builder.Services.AddScoped<
     ICatalogoProductoRepository,
     MongoCatalogoProductoRepository>();
@@ -68,6 +87,8 @@ builder.Services.AddScoped<
 
 
 builder.Services.AddScoped<ObtenerListadoProductosUseCase>();
+builder.Services.AddScoped<BuscarProductosUseCase>();
+builder.Services.AddScoped<ObtenerProductosParaVentaUseCase>();
 builder.Services.AddScoped<ObtenerDetalleProductoUseCase>();
 
 builder.Services.AddScoped<
@@ -119,9 +140,30 @@ builder.Services.AddSwaggerGen(opciones => opciones.AgregarBearerDeKeycloak());
 // y los roles se aplican con [Authorize(Policy = ...)]. Ver Infrastructure/Seguridad/SeguridadJwtExtensions.cs.
 builder.Services.AddSeguridadJwt(builder.Configuration, builder.Environment);
 
-// US-127: el actor de auditoria sale del JWT validado en cada peticion.
+// Auditoría: identifica al usuario desde el JWT o el evento de la saga.
 builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<IUsuarioActual, UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeToken>();
+builder.Services.AddScoped<UsuarioActualDesdeMensaje>();
+// US-154: seleccionar el origen al consultar la identidad,
+// porque el despachador se resuelve antes del contexto del mensaje.
+builder.Services.AddScoped<IUsuarioActual, UsuarioActualContextual>();
+
+// Saga (US-144): publicador, consumidor de productos.queue y despachador Strategy. Cada manejador
+// de evento se registra como IManejadorEvento (US-154).
+builder.Services.AddMensajeriaSaga(builder.Configuration, colaPorDefecto: "productos.queue");
+
+// US-154: estrategias concretas de la saga en Productos.
+builder.Services.AddScoped<
+    IManejadorEvento,
+    VentaRegistradaManejador>();
+
+builder.Services.AddScoped<
+    IManejadorEvento,
+    VentaAnulacionSolicitadaManejador>();
+
+// Unidad de trabajo (US-145): descontar o restaurar todas las líneas, movimientosStock y el evento del
+// Outbox en una sola transacción de Mongo (los repositorios usan SesionMongo.Sesion).
+builder.Services.AddUnidadDeTrabajoMongo();
 
 var app = builder.Build();
 

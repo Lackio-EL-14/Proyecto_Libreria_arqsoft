@@ -22,7 +22,7 @@ else
         </div>
         @if (Model.ProductoActivo)
         {
-            <a asp-page="/Productos/Details" asp-route-id="@Model.PublicId" class="btn btn--secondary">Volver al producto</a>
+            <a asp-page="/Productos/Details" asp-route-id="@Model.Id" class="btn btn--secondary">Volver al producto</a>
         }
         else
         {
@@ -61,25 +61,25 @@ else
                             <td class="num">
                                 @if (item.CostoAnterior.HasValue)
                                 {
-                                    <span>Bs. @item.CostoAnterior.Value.ToString("0.00")</span>
+                                    <span>@Moneda.Bs(item.CostoAnterior.Value)</span>
                                 }
                                 else
                                 {
                                     <span class="texto-secundario">—</span>
                                 }
                             </td>
-                            <td class="num celda-principal">Bs. @item.CostoNuevo.ToString("0.00")</td>
+                            <td class="num celda-principal">@Moneda.Bs(item.CostoNuevo)</td>
                             <td class="num">
                                 @if (item.VariacionAbsoluta.HasValue)
                                 {
                                     var variacion = item.VariacionAbsoluta.Value;
                                     if (variacion > 0)
                                     {
-                                        <span class="variacion variacion--sube">+@variacion.ToString("0.00")</span>
+                                        <span class="variacion variacion--sube">+@Moneda.Numero(variacion)</span>
                                     }
                                     else if (variacion < 0)
                                     {
-                                        <span class="variacion variacion--baja">@variacion.ToString("0.00")</span>
+                                        <span class="variacion variacion--baja">@Moneda.Numero(variacion)</span>
                                     }
                                     else
                                     {

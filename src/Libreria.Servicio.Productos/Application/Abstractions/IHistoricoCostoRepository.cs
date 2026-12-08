@@ -4,8 +4,8 @@ namespace Libreria.Servicio.Productos.Application.Abstractions;
 
 public interface IHistoricoCostoRepository
 {
-    Task<Producto?> ObtenerProductoAsync(Guid publicId);
+    Task<Producto?> ObtenerProductoAsync(string id);
 
     Task<IReadOnlyList<HistoricoCosto>> ObtenerHistoricoAsync(
-        Guid productoPublicId);
+        string productoId);
 }

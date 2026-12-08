@@ -1,23 +1,34 @@
 namespace Libreria.Servicio.Clientes.Domain;
 
-/// <summary>
-/// Cliente de la librería. <see cref="ClienteId"/> es interno de esta BD;
-/// hacia afuera solo viaja <see cref="PublicId"/> (contrato 6.5).
-/// </summary>
 public class Cliente
 {
+    private string _ciNit = string.Empty;
+    private string _razonSocial = string.Empty;
+    private string? _correo;
+
     public int ClienteId { get; set; }
-    public Guid PublicId { get; set; }
-    public string CiNit { get; set; } = string.Empty;
-    public string RazonSocial { get; set; } = string.Empty;
-    public string? Correo { get; set; }
 
-    /// <summary>Delete lógico: <c>false</c> = inactivo (la fila no se borra).</summary>
+    public string CiNit
+    {
+        get => _ciNit;
+        set => _ciNit = Texto.Normalizar(value);
+    }
+
+    public string RazonSocial
+    {
+        get => _razonSocial;
+        set => _razonSocial = Texto.Normalizar(value);
+    }
+
+    public string? Correo
+    {
+        get => _correo;
+        set => _correo = Texto.NormalizarOpcional(value);
+    }
+
     public bool Estado { get; set; } = true;
-
-    // Auditoría: el `sub` del JWT (PublicId del usuario en MS Usuarios), sin FK.
     public DateTime FechaCreacion { get; set; }
-    public Guid? UsuarioCreacionId { get; set; }
+    public int UsuarioCreacionId { get; set; }
     public DateTime? FechaModificacion { get; set; }
-    public Guid? UsuarioModificacionId { get; set; }
+    public int? UsuarioModificacionId { get; set; }
 }
